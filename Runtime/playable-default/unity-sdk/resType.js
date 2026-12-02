@@ -571,7 +571,7 @@ export const ResType = {
         headUrl: 'string',
         nickname: 'string',
         nonceId: 'string',
-        otherInfos: 'any[]',
+        otherInfos: 'IAnyObject[]',
         replayStatus: 'number',
         status: 'number',
         errMsg: 'string',
@@ -580,7 +580,7 @@ export const ResType = {
         headUrl: 'string',
         nickname: 'string',
         noticeId: 'string',
-        otherInfos: 'any[]',
+        otherInfos: 'IAnyObject[]',
         reservable: 'bool',
         startTime: 'string',
         status: 'number',
@@ -698,6 +698,13 @@ export const ResType = {
         privacyContractName: 'string',
         errMsg: 'string',
     },
+    GetRelationFriendListSuccessCallbackResult: {
+        cloudID: 'string',
+        encryptedData: 'string',
+        iv: 'string',
+        signature: 'string',
+        errMsg: 'string',
+    },
     GetScreenBrightnessSuccessCallbackOption: {
         value: 'number',
         errMsg: 'string',
@@ -793,6 +800,11 @@ export const ResType = {
         query: 'string',
         title: 'string',
     },
+    OnAddToScheduleListenerResult: {
+        path: 'string',
+        query: 'string',
+        title: 'string',
+    },
     OnBLEConnectionStateChangeListenerResult: {
         connected: 'bool',
         deviceId: 'string',
@@ -833,6 +845,7 @@ export const ResType = {
         direction: 'number',
     },
     OnCopyUrlListenerResult: {
+        promise: 'object',
         query: 'string',
         title: 'string',
     },
@@ -974,6 +987,10 @@ export const ResType = {
     OpenCustomerServiceConversationSuccessCallbackResult: {
         path: 'string',
         query: 'object',
+        errMsg: 'string',
+    },
+    OpenPhotoTopicViewSuccessCallbackResult: {
+        extraData: 'object',
         errMsg: 'string',
     },
     OpenSettingSuccessCallbackResult: {

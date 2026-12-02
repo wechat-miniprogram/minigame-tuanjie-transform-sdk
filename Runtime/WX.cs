@@ -340,6 +340,16 @@ namespace WeChatWASM
         }
 
         /// <summary>
+        /// [wx.enableOfflineModeDebug(Object object)](https://developers.weixin.qq.com/minigame/dev/api/offline-mode/wx.enableOfflineModeDebug.html)
+        /// 需要基础库： `3.16.0`
+        /// 开启或关闭离线模式调试。仅在开发版和体验版中可用，正式版中调用会失败。若服务端已配置离线模式，则无法通过此接口修改。
+        /// </summary>
+        public static void EnableOfflineModeDebug(EnableOfflineModeDebugOption callback)
+        {
+            WXSDKManagerHandler.Instance.EnableOfflineModeDebug(callback);
+        }
+
+        /// <summary>
         /// [wx.enterChatToolMode(Object object)](https://developers.weixin.qq.com/minigame/dev/api/chattool/wx.enterChatToolMode.html)
         /// 需要基础库： `3.12.0`
         /// 进入聊天工具开放能力模式。
@@ -937,6 +947,24 @@ namespace WeChatWASM
         public static void GetPrivacySetting(GetPrivacySettingOption callback)
         {
             WXSDKManagerHandler.Instance.GetPrivacySetting(callback);
+        }
+
+        /// <summary>
+        /// [wx.getRelationFriendList(Object object)](https://developers.weixin.qq.com/minigame/dev/api/open-api/data/wx.getRelationFriendList.html)
+        /// 需要基础库： `3.16.2`
+        /// 获取小游戏同玩互动好友列表。该接口需要用户授权 scope.interactedUserInfo，首次调用时会弹出授权窗口。也可以提前通过 [wx.authorize](#) 进行授权。当用户拒绝授权后，再次调用该接口不会再弹出授权窗口，而是直接进入 fail 回调。此时开发者可通过弹出提示或者通过 [wx.openSetting](#) 引导用户进入设置页面重新开启授权。
+        /// **encryptedData 解密后得到的 RelationFriendData 的结构**
+        /// | 属性 | 类型 | 说明                                   |
+        /// | ------- | ------- | -------------------------------------- |
+        /// |  list   | Array\<RelationFriendInfo\> | 同玩互动好友列表           |
+        /// **RelationFriendInfo 的结构**
+        /// | 属性 | 类型 | 说明                                   |
+        /// | ------- | ------- | -------------------------------------- |
+        /// |  openid   | string | 好友的openid          |
+        /// </summary>
+        public static void GetRelationFriendList(GetRelationFriendListOption callback)
+        {
+            WXSDKManagerHandler.Instance.GetRelationFriendList(callback);
         }
 
         /// <summary>
@@ -1588,6 +1616,32 @@ namespace WeChatWASM
         }
 
         /// <summary>
+        /// [wx.openPhotoTopicView(Object object)](https://developers.weixin.qq.com/minigame/dev/api/navigate/wx.openPhotoTopicView.html)
+        /// 需要基础库： `3.17.0`
+        /// 打开微信官方贴图话题发布页。
+        /// **示例代码**
+        /// ```js
+        /// wx.openPhotoTopicView({
+        /// queryString: 'topic=xxx', // 话题名称
+        /// extraData: {
+        /// // 由目标业务约定的字段
+        /// halfscreen: true,
+        /// },
+        /// success(res) {
+        /// console.log(res)
+        /// },
+        /// fail(err) {
+        /// console.error(err)
+        /// },
+        /// })
+        /// ```
+        /// </summary>
+        public static void OpenPhotoTopicView(OpenPhotoTopicViewOption callback)
+        {
+            WXSDKManagerHandler.Instance.OpenPhotoTopicView(callback);
+        }
+
+        /// <summary>
         /// [wx.openPrivacyContract(Object object)](https://developers.weixin.qq.com/minigame/dev/api/open-api/privacy/wx.openPrivacyContract.html)
         /// 需要基础库： `2.32.3`
         /// 跳转至隐私协议页面。隐私合规开发指南详情可见[《小游戏隐私合规开发指南》](https://developers.weixin.qq.com/community/develop/doc/000aa25cf1c8a0e64310ac3ef66401?highLine=%25E9%259A%2590%25E7%25A7%2581)
@@ -1824,8 +1878,10 @@ namespace WeChatWASM
         /// wx.requestFacialRecognition({
         /// success(res) {
         /// // 场景 1：本次人脸识别通过
-        /// // res = { errCode: 0, errMsg: 'ok' }
+        /// // res = { errCode: 0, errMsg: 'ok', iv: 'xxx', encryptedData: 'xxx' }
         /// console.log('人脸识别成功:', res)
+        /// // 如果需要服务端二次校验，可将 iv 和 encryptedData 发送到开发者服务端
+        /// // 服务端使用 session_key 解密 encryptedData 来验证结果真实性
         /// // 允许继续游戏
         /// startGame()
         /// },
@@ -1849,7 +1905,7 @@ namespace WeChatWASM
         /// break
         /// case 2002007:
         /// // 本用户7天内人脸识别已通过（可以继续游戏）
-        /// // err = { errCode: 2002007, errMsg: '本用户7天内人脸识别已通过，通过日期为2024-01-15' }
+        /// // err = { errCode: 2002007, errMsg: '本用户7天内人脸识别已通过，通过日期为2024-01-15', iv: 'xxx', encryptedData: 'xxx' }
         /// tipMessage = '您已完成验证'
         /// shouldBlock = false
         /// break
@@ -1893,6 +1949,9 @@ namespace WeChatWASM
         /// })
         /// }
         /// ```
+        /// 对于敏感操作，不建议仅依赖客户端返回的明文结果。建议将 iv 和 encryptedData 发送到开发者服务端，使用 session_key 进行解密校验，确保数据未被篡改。
+        /// 数据校验与解密详见：
+        /// https://developers.weixin.qq.com/minigame/dev/guide/open-ability/signature.html
         /// </summary>
         public static void RequestFacialRecognition(RequestFacialRecognitionOption callback)
         {
@@ -2997,7 +3056,7 @@ namespace WeChatWASM
         }
 
         /// <summary>
-        /// [wx.reportPerformance(Number id, Number value, String|Array dimensions)](https://developers.weixin.qq.com/minigame/dev/api/base/performance/wx.reportPerformance.html)
+        /// [wx.reportPerformance(Number id, Number value, string|Array.&lt;string&gt; dimensions)](https://developers.weixin.qq.com/minigame/dev/api/base/performance/wx.reportPerformance.html)
         /// 需要基础库： `2.10.0`
         /// 小程序测速上报。使用前，需要在小程序管理后台配置。 详情参见[小程序测速](https://developers.weixin.qq.com/miniprogram/dev/framework/performanceReport/)指南。
         /// **示例代码**
@@ -3087,6 +3146,21 @@ namespace WeChatWASM
         public static void OffAccelerometerChange(Action<OnAccelerometerChangeListenerResult> result)
         {
             WXSDKManagerHandler.Instance.OffAccelerometerChange(result);
+        }
+
+        /// <summary>
+        /// [wx.onAddToSchedule(function listener)](https://developers.weixin.qq.com/minigame/dev/api/share/wx.onAddToSchedule.html)
+        /// 需要基础库： `3.17.6`
+        /// 监听用户点击菜单「添加提醒」按钮时触发的事件
+        /// </summary>
+        public static void OnAddToSchedule(Action<OnAddToScheduleListenerResult> result)
+        {
+            WXSDKManagerHandler.Instance.OnAddToSchedule(result);
+        }
+
+        public static void OffAddToSchedule(Action<OnAddToScheduleListenerResult> result)
+        {
+            WXSDKManagerHandler.Instance.OffAddToSchedule(result);
         }
 
         /// <summary>
@@ -3689,6 +3763,21 @@ namespace WeChatWASM
         public static void OffOfficialComponentsInfoChange(Action<OnOfficialComponentsInfoChangeListenerResult> result)
         {
             WXSDKManagerHandler.Instance.OffOfficialComponentsInfoChange(result);
+        }
+
+        /// <summary>
+        /// [wx.onOfflineModeStateChange(function callback)](https://developers.weixin.qq.com/minigame/dev/api/offline-mode/wx.onOfflineModeStateChange.html)
+        /// 需要基础库： `3.16.0`
+        /// 监听离线模式状态变化事件。当离线模式的启用状态发生改变时触发回调。
+        /// </summary>
+        public static void OnOfflineModeStateChange(Action<string> res)
+        {
+            WXSDKManagerHandler.Instance.OnOfflineModeStateChange(res);
+        }
+
+        public static void OffOfflineModeStateChange(Action<string> res)
+        {
+            WXSDKManagerHandler.Instance.OffOfflineModeStateChange(res);
         }
 
         /// <summary>

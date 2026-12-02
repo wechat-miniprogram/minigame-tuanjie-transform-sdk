@@ -90,7 +90,17 @@ namespace WeChatWASM
         public static string dataFileSize = string.Empty;
         public static string codeMd5 = string.Empty;
         public static string dataMd5 = string.Empty;
-        public static string defaultImgSrc = "Assets/WX-WASM-SDK-V2/Runtime/wechat-default/images/background.jpg";
+        public static string defaultImgSrc = "Assets/WX-WASM-SDK-V3/Runtime/wechat-default/wx-game-kit/images/background.jpg";
+        /// <summary>
+        /// 旧版本插件使用过的默认封面图路径。
+        /// 升级到新版本后这些资源的位置已经调整，历史配置里保存的旧路径会失效。
+        /// </summary>
+        private static readonly string[] legacyDefaultImgSrcs = new string[]
+        {
+            "Assets/WX-WASM-SDK/wechat-default/images/background.jpg",
+            "Assets/WX-WASM-SDK-V2/Runtime/wechat-default/images/background.jpg",
+            "Assets/WX-WASM-SDK-V2/Runtime/wechat-default/wx-game-kit/images/background.jpg",
+        };
         /// <summary>
         /// 是否在构建试玩，构建开始前修改值，构建结束后恢复值
         /// </summary>
@@ -250,13 +260,13 @@ namespace WeChatWASM
 
             // 记录上次导出的brotliType
             {
-                var filePath = Path.Combine(config.ProjectConf.DST, miniGameDir, "unity-namespace.js");
+                var filePath = Path.Combine(config.ProjectConf.DST, miniGameDir, "wx-game-kit", "config.json");
                 string content = string.Empty;
                 if (File.Exists(filePath))
                 {
                     content = File.ReadAllText(filePath, Encoding.UTF8);
                 }
-                Regex regex = new Regex("brotliMT\\s*:\\s*(true|false)", RegexOptions.IgnoreCase);
+                Regex regex = new Regex("\"useBrotliMT\"\\s*:\\s*(true|false)", RegexOptions.IgnoreCase);
                 Match match = regex.Match(content);
                 if (match.Success)
                 {
@@ -402,7 +412,7 @@ namespace WeChatWASM
             }
             else
             {
-                string jsLibRootDir = $"Assets{DS}WX-WASM-SDK-V2{DS}Runtime{DS}Plugins{DS}";
+                string jsLibRootDir = $"Assets{DS}WX-WASM-SDK-V3{DS}Runtime{DS}Plugins{DS}";
 
                 // 下方顺序不可变动
                 wxPerfPlugins = new string[]
@@ -475,7 +485,7 @@ namespace WeChatWASM
             }
             else
             {
-                string glLibRootDir = $"Assets{DS}WX-WASM-SDK-V2{DS}Runtime{DS}Plugins{DS}";
+                string glLibRootDir = $"Assets{DS}WX-WASM-SDK-V3{DS}Runtime{DS}Plugins{DS}";
 
                 // 下方顺序不要变动
                 glLibs = new string[]
@@ -598,7 +608,7 @@ namespace WeChatWASM
             }
             else
             {
-                string glLibRootDir = $"Assets{DS}WX-WASM-SDK-V2{DS}Editor{DS}BuildProfile{DS}lib{DS}";
+                string glLibRootDir = $"Assets{DS}WX-WASM-SDK-V3{DS}Editor{DS}BuildProfile{DS}lib{DS}";
                 glLibs = new string[]
                 {
                     $"{glLibRootDir}libwx-metal-cpp.bc",
@@ -627,7 +637,7 @@ namespace WeChatWASM
                 return $"Packages{DS}com.qq.weixin.minigame{DS}Runtime{DS}Plugins{DS}LuaAdaptor{DS}{filename}";
             }
 
-            return $"Assets{DS}WX-WASM-SDK-V2{DS}Runtime{DS}Plugins{DS}LuaAdaptor{DS}{filename}";
+            return $"Assets{DS}WX-WASM-SDK-V3{DS}Runtime{DS}Plugins{DS}LuaAdaptor{DS}{filename}";
         }
 
         private static void MakeLuaImport(Dictionary<string, string> luaPaths)
@@ -879,7 +889,7 @@ namespace WeChatWASM
         {
             string[] res = BuildTemplate.CheckCustomCoverBaseConflict(
                 Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", defaultTemplateDir),
-                Path.Combine(Application.dataPath, "WX-WASM-SDK-V2", "Editor", "template"),
+                Path.Combine(Application.dataPath, "WX-WASM-SDK-V3", "Editor", "template"),
                 new string[] { @"\.(js|ts|json)$" }
                 );
             if (res.Length != 0)
@@ -907,6 +917,13 @@ namespace WeChatWASM
 
         private static void ConvertDotnetCode()
         {
+            // dotnet runtime 场景下胶水层需写入 framework/ 子目录（仅此场景需要创建）
+            var dotnetFrameworkOut = Path.Combine(config.ProjectConf.DST, miniGameDir, frameworkDir);
+            if (!Directory.Exists(dotnetFrameworkOut))
+            {
+                Directory.CreateDirectory(dotnetFrameworkOut);
+            }
+
             CompressAssemblyBrotli();
             ConvertDotnetRuntimeCode();
             ConvertDotnetFrameworkCode();
@@ -968,6 +985,13 @@ namespace WeChatWASM
 
         private static void ConvertCode()
         {
+            // 试玩转换保留老版处理逻辑，不走通用适配
+            if (isPlayableBuild)
+            {
+                ConvertCodeForPlayable();
+                return;
+            }
+
             UnityEngine.Debug.LogFormat("[Converter] Starting to adapt framework. Dst: " + config.ProjectConf.DST);
 
             UnityUtil.DelectDir(Path.Combine(config.ProjectConf.DST, miniGameDir));
@@ -1013,14 +1037,200 @@ namespace WeChatWASM
                     text = Regex.Replace(text, rule.old, rule.newStr);
                 }
             }
+            EditorUtility.ClearProgressBar();
+
+#if PLATFORM_WEIXINMINIGAME
+            if (PlayerSettings.WeixinMiniGame.exceptionSupport == WeixinMiniGameExceptionSupport.None)
+#else
+            if (PlayerSettings.WebGL.exceptionSupport == WebGLExceptionSupport.None)
+#endif
+            {
+                Rule[] rules =
+                {
+                    new Rule()
+                    {
+                        old = "console.log\\(\"Exception at",
+                        newStr = "if(Module.IsWxGame);console.log(\"Exception at",
+                    },
+                    new Rule()
+                    {
+                        old = "throw ptr",
+                        newStr = "if(Module.IsWxGame)window.WXWASMSDK.WXUncaughtException(true);else throw ptr",
+                    },
+                };
+                foreach (var rule in rules)
+                {
+                    text = Regex.Replace(text, rule.old, rule.newStr);
+                }
+            }
+
+            if (text.Contains("UnityModule"))
+            {
+                text += ";WXGameKit.gameInstance.UnityModule = UnityModule; UnityModule(Module);";
+            }
+            else if (text.Contains("unityFramework"))
+            {
+                text += ";WXGameKit.gameInstance.UnityModule = unityFramework; unityFramework(Module);";
+            }
+            else if (text.Contains("tuanjieFramework"))
+            {
+                text += ";WXGameKit.gameInstance.UnityModule = tuanjieFramework; tuanjieFramework(Module);";
+            }
+            else if (UseIL2CPP)
+            {
+                if (text.StartsWith("(") && text.EndsWith(")"))
+                {
+                    text = text.Substring(1, text.Length - 2);
+                }
+
+                text = "WXGameKit.gameInstance.UnityModule = " + text;
+            }
+
+            if (!Directory.Exists(Path.Combine(config.ProjectConf.DST, miniGameDir)))
+            {
+                Directory.CreateDirectory(Path.Combine(config.ProjectConf.DST, miniGameDir));
+            }
+
+            var header = "var OriginalAudioContext = window.AudioContext || window.webkitAudioContext;window.AudioContext = function() {if (this instanceof window.AudioContext) {return wx.createWebAudioContext();} else {return new OriginalAudioContext();}};";
+
+            if (config.CompileOptions.DevelopBuild && config.CompileOptions.enablePerfAnalysis)
+            {
+                header = header + RenderAnalysisRules.header;
+                for (i = 0; i < RenderAnalysisRules.rules.Length; i++)
+                {
+                    var rule = RenderAnalysisRules.rules[i];
+                    text = Regex.Replace(text, rule.old, rule.newStr);
+                }
+            }
+
+            // OriginalAudioContext + AudioContext 头对齐通用模板 preJs 结构
+            // 通用适配统一包装为 framework.js，默认导出 commFrameWork 工厂函数
+            var targetPath = Path.Combine(config.ProjectConf.DST, miniGameDir, "framework.js");
+
+            if (!UseIL2CPP)
+            {
+                foreach (var rule in ReplaceRules.NativeRules)
+                {
+                    if (ShowMatchFailedWarning(text, rule.old, "native") == false)
+                    {
+                        text = Regex.Replace(text, rule.old, rule.newStr);
+                    }
+                }
+            }
+
+            {
+                Rule[] rules =
+                {
+                    new Rule()
+                    {
+                        old = "if (GameGlobal.WXGameKit.gameInstance.enableProfileStats)",
+                        newStr = "if (GameGlobal.WXGameKit.gameInstance.enableProfileStats || (typeof WXGameKit.extra?.getWXAppCheatMonitor === 'function' && WXGameKit.extra.getWXAppCheatMonitor().shouldForceShowPerfMonitor()))"
+                    }
+                };
+                foreach (var rule in rules)
+                {
+                    text = text.Replace(rule.old, rule.newStr);
+                }
+            }
+
+            // 胶水层外层包装为 commFrameWork 工厂函数（与通用转换工具 transformer.js 一致）
+            var frameworkPreJs = "var commFrameWork = (() => {\n" +
+                "  var _scriptDir = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : undefined;\n" +
+                "  if (typeof __filename !== 'undefined') _scriptDir = _scriptDir || __filename;\n" +
+                "  return (\n" +
+                "    function (commFrameWork) {\n" +
+                "      commFrameWork = commFrameWork || {};\n" +
+                "      var Module = typeof commFrameWork != 'undefined' ? commFrameWork : {};\n" +
+                "      var readyPromiseResolve, readyPromiseReject;\n" +
+                "      Module['ready'] = new Promise(function (resolve, reject) { readyPromiseResolve = resolve; readyPromiseReject = reject });\n";
+            var frameworkPostJs = "\n      return commFrameWork.ready;\n" +
+                "    }\n" +
+                "  );\n" +
+                "})();\n" +
+                "\n" +
+                "if (typeof exports === 'object' && typeof module === 'object')\n" +
+                "  module.exports = commFrameWork;\n" +
+                "else if (typeof define === 'function' && define['amd'])\n" +
+                "  define([], function () { return commFrameWork; });\n" +
+                "else if (typeof exports === 'object')\n" +
+                "  exports[\"commFrameWork\"] = commFrameWork;\n";
+
+            text = frameworkPreJs + text + frameworkPostJs;
+
+            // header 前置到文件顶部，对齐通用模板 preJs 结构
+            text = header + text;
+
+            // MainThreadRules 在 IIFE 包装后应用，对齐 wxgame-em-sdk
             if (EnableRenderThread)
             {
-                UnityEngine.Debug.Log("[WX] EnableRenderThread=true, applying MainThreadRules");
+                UnityEngine.Debug.Log("[WX] EnableRenderThread=true, applying MainThreadRules after IIFE wrap");
                 text = ReplaceByRegex(text, ReplaceRules.MainThreadRules(), "MainThreadReplaceRules");
             }
             else
             {
                 UnityEngine.Debug.Log("[WX] EnableRenderThread=false, skipping MainThreadRules");
+            }
+
+            File.WriteAllText(targetPath, text, new UTF8Encoding(false));
+
+            UnityEngine.Debug.LogFormat("[Converter]  adapt framework done! ");
+        }
+
+        /// 试玩独立 framework 处理逻辑
+        private static void ConvertCodeForPlayable()
+        {
+            UnityEngine.Debug.LogFormat("[Converter/Playable] Starting to adapt framework. Dst: " + config.ProjectConf.DST);
+
+            UnityUtil.DelectDir(Path.Combine(config.ProjectConf.DST, miniGameDir));
+            string text = String.Empty;
+            var target = frameworkFilename;
+            if (WXExtEnvDef.GETDEF("UNITY_2020_1_OR_NEWER"))
+            {
+                if (UseIL2CPP)
+                {
+                    text = File.ReadAllText(Path.Combine(config.ProjectConf.DST, webglDir, "Build", "webgl.framework.js"), Encoding.UTF8);
+                }
+                else
+                {
+                    var frameworkPath = GetWeixinMiniGameFilePath("jsModuleNative")[0];
+                    target = Path.GetFileName(frameworkPath);
+                    text = File.ReadAllText(frameworkPath, Encoding.UTF8);
+                }
+            }
+            else
+            {
+                text = File.ReadAllText(Path.Combine(config.ProjectConf.DST, webglDir, "Build", "webgl.wasm.framework.unityweb"), Encoding.UTF8);
+            }
+            string[] removePrefixes = new string[] {
+                "jsAudio",
+            };
+            string[] replacePrefixes = new string[] {
+                "_JS_Video_",
+                "_JS_Sound_",
+                "_JS_MobileKeyboard_",
+                "_JS_MobileKeybard_"
+            };
+            text = ReplaceOrRemoveFunctionsWithPrefix(text, removePrefixes, replacePrefixes);
+            int i;
+            for (i = 0; i < ReplaceRulesLegacy.rules.Length; i++)
+            {
+                var current = i + 1;
+                var total = ReplaceRulesLegacy.rules.Length;
+                EditorUtility.DisplayProgressBar($"Converting...，{current}/{total}", "Replace holder...", current * 1.0f / total);
+                var rule = ReplaceRulesLegacy.rules[i];
+                if (ShowMatchFailedWarning(text, rule.old, "WXReplaceRulesLegacy") == false)
+                {
+                    text = Regex.Replace(text, rule.old, rule.newStr);
+                }
+            }
+            if (EnableRenderThread)
+            {
+                UnityEngine.Debug.Log("[WX/Playable] EnableRenderThread=true, applying MainThreadRules (legacy)");
+                text = ReplaceByRegex(text, ReplaceRulesLegacy.MainThreadRules(), "MainThreadReplaceRulesLegacy");
+            }
+            else
+            {
+                UnityEngine.Debug.Log("[WX/Playable] EnableRenderThread=false, skipping MainThreadRules");
             }
             EditorUtility.ClearProgressBar();
 
@@ -1049,6 +1259,7 @@ namespace WeChatWASM
                 }
             }
 
+            // Playable 老启动内核挂载到 GameGlobal.unityNamespace（而非 WXGameKit.gameInstance）
             if (text.Contains("UnityModule"))
             {
                 text += ";GameGlobal.unityNamespace.UnityModule = UnityModule;";
@@ -1095,14 +1306,15 @@ namespace WeChatWASM
 
             text = header + text;
 
+            // Playable 老路径：IL2CPP 直接写到 miniGameDir 根目录；非 IL2CPP 写到 framework/ 子目录
             var targetPath = Path.Combine(config.ProjectConf.DST, miniGameDir, target);
             if (!UseIL2CPP)
             {
                 targetPath = Path.Combine(config.ProjectConf.DST, miniGameDir, frameworkDir, target);
 
-                foreach (var rule in ReplaceRules.NativeRules)
+                foreach (var rule in ReplaceRulesLegacy.NativeRules)
                 {
-                    if (ShowMatchFailedWarning(text, rule.old, "native") == false)
+                    if (ShowMatchFailedWarning(text, rule.old, "nativeLegacy") == false)
                     {
                         text = Regex.Replace(text, rule.old, rule.newStr);
                     }
@@ -1124,10 +1336,9 @@ namespace WeChatWASM
                 }
             }
 
-
             File.WriteAllText(targetPath, text, new UTF8Encoding(false));
 
-            UnityEngine.Debug.LogFormat("[Converter]  adapt framework done! ");
+            UnityEngine.Debug.LogFormat("[Converter/Playable]  adapt framework done! ");
         }
 
         private static int Build()
@@ -1142,6 +1353,7 @@ namespace WeChatWASM
                     PlayerSettings.WeixinMiniGame.emscriptenArgs += ",_WxPerfFrameIntervalCallback";
                 }
                 PlayerSettings.WeixinMiniGame.emscriptenArgs += " -s ERROR_ON_UNDEFINED_SYMBOLS=0";
+                WXMetadataEncryptor.ConfigureProtectedWeixinMiniGameBuild();
             }
 
 #else
@@ -1157,6 +1369,7 @@ namespace WeChatWASM
                 PlayerSettings.WebGL.emscriptenArgs += ",_main";
 #endif
                 PlayerSettings.WebGL.emscriptenArgs += " -s ERROR_ON_UNDEFINED_SYMBOLS=0";
+                WXMetadataEncryptor.ConfigureProtectedWebGLBuild();
             }
 #endif
             PlayerSettings.runInBackground = false;
@@ -1405,10 +1618,14 @@ namespace WeChatWASM
             int code = GenerateBinFile();
             if (code == 0)
             {
-                if (EnableRenderThread)
+                if (EnableRenderThread && !isPlayableBuild)
                 {
                     UnityEngine.Debug.Log("[WX] EnableRenderThread=true, calling ConvertForThread");
                     ConvertForThread();
+                }
+                else if (EnableRenderThread && isPlayableBuild)
+                {
+                    UnityEngine.Debug.Log("[WX/Playable] EnableRenderThread=true, but Playable does not support multi-thread worker framework, skipping ConvertForThread");
                 }
                 else
                 {
@@ -1429,20 +1646,27 @@ namespace WeChatWASM
         /// </summary>
         private static void convertDataPackage(bool brotliError)
         {
-            var baseDataFilename = dataMd5 + ".webgl.data.unityweb.bin";
+            // 试玩保留老命名 <MD5>.webgl.data.unityweb.bin(.txt/.br)
+            var baseDataFilename = isPlayableBuild
+                ? dataMd5 + ".webgl.data.unityweb.bin"
+                : dataMd5 + ".data.bin";
             var webglDirPath = Path.Combine(config.ProjectConf.DST, webglDir);
             var minigameDirPath = Path.Combine(config.ProjectConf.DST, miniGameDir);
             var minigameDataPath = Path.Combine(minigameDirPath, "data-package");
-            // 未压缩的包名
-            var originDataFilename = baseDataFilename + ".txt";
+            // 未压缩的包名：
+            //   Playable：<MD5>.webgl.data.unityweb.bin.txt
+            //   通用：<MD5>.data.bin
+            var originDataFilename = isPlayableBuild ? baseDataFilename + ".txt" : baseDataFilename;
             var originMinigameDataPath = Path.Combine(minigameDataPath, originDataFilename);
             var originTempDataPath = Path.Combine(webglDirPath, originDataFilename);
-            // br压缩的资源包名
-            var brDataFilename = baseDataFilename + ".br";
-            var brMinigameDataPath = Path.Combine(minigameDataPath, brDataFilename);
-            var tempDataBrPath = Path.Combine(webglDirPath, brDataFilename);
+            // brotli 压缩的产物名：
+            //   Playable：<MD5>.webgl.data.unityweb.bin.br
+            //   通用：<MD5>.data.bin
+            var brDataFilename = isPlayableBuild ? baseDataFilename + ".br" : originDataFilename;
+            var brMinigameDataPath = Path.Combine(minigameDataPath, isPlayableBuild ? brDataFilename : originDataFilename);
+            var tempDataBrPath = isPlayableBuild ? Path.Combine(webglDirPath, brDataFilename) : originTempDataPath;
 
-            // 资源文件名
+            // 资源文件名（供日志/InstantGame 上传使用）
             var dataFilename = originDataFilename;
             // 原始webgl的资源路径，即webgl/build目录下的资源名
             var sourceDataPath = GetWebGLDataPath();
@@ -1490,7 +1714,11 @@ namespace WeChatWASM
             if (config.ProjectConf.assetLoadType == 1)
             {
                 // 计算wasm包大小
-                var brcodePath = Path.Combine(minigameDirPath, "wasmcode", codeMd5 + ".webgl.wasm.code.unityweb.wasm.br");
+                // 试玩保留老命名 <MD5>.webgl.wasm.code.unityweb.wasm.br
+                var brcodeFilename = isPlayableBuild
+                    ? codeMd5 + ".webgl.wasm.code.unityweb.wasm.br"
+                    : codeMd5 + ".wasm.br";
+                var brcodePath = Path.Combine(minigameDirPath, "wasmcode", brcodeFilename);
                 var brcodeInfo = new FileInfo(brcodePath);
                 var brcodeSize = brcodeInfo.Length;
                 // 计算首资源包大小
@@ -1504,7 +1732,7 @@ namespace WeChatWASM
                 }
                 else
                 {
-                    // 小游戏分包加载时，压缩成功且总大小符合要求，将br文件copy到小游戏目录
+                    // 小游戏分包加载时，将 webgl 目录下的临时产物（压缩/未压缩）统一以 <MD5>.data.bin 命名拷贝到 minigame/data-package/
                     File.Copy(tempDataPath, config.ProjectConf.compressDataPackage ? brMinigameDataPath : originMinigameDataPath, true);
                 }
             }
@@ -1540,7 +1768,10 @@ namespace WeChatWASM
                     newStr = config.ProjectConf.compressDataPackage ? "true" : "false",
                 }
             };
-            string[] files = { "game.js", "game.json", "project.config.json", "check-version.js" };
+            // Playable 模板暂未同步改造通用适配架构，保留旧的扁平目录结构
+            string[] files = isPlayableBuild
+                ? new[] { "game.js", "game.json", "project.config.json", "check-version.js" }
+                : new[] { "game.js", "game.json", "project.config.json", "wx-game-kit/check-version.js", "wx-game-kit/config.json" };
             if (WXRuntimeExtEnvDef.IsPreviewing)
             {
                 ReplaceFileContent(files, rules, WXRuntimeExtEnvDef.PreviewDst);
@@ -1639,7 +1870,7 @@ namespace WeChatWASM
             RemoveOldAssetPackage(Path.Combine(config.ProjectConf.DST, webglDir + "-min"));
             var buildTemplate = new BuildTemplate(
                 Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", defaultTemplateDir),
-                Path.Combine(Application.dataPath, "WX-WASM-SDK-V2", "Editor", "template"),
+                Path.Combine(Application.dataPath, "WX-WASM-SDK-V3", "Editor", "template"),
                 Path.Combine(config.ProjectConf.DST, miniGameDir)
                 );
             buildTemplate.start();
@@ -1670,7 +1901,11 @@ namespace WeChatWASM
             {
                 Directory.CreateDirectory(Path.Combine(config.ProjectConf.DST, webglDir, "StreamingAssets"));
             }
-            return Brotlib(codeMd5 + ".webgl.wasm.code.unityweb.wasm.br", codePath, Path.Combine(config.ProjectConf.DST, miniGameDir, "wasmcode", codeMd5 + ".webgl.wasm.code.unityweb.wasm.br"));
+            // 试玩保留老命名 <MD5>.webgl.wasm.code.unityweb.wasm.br
+            var codeBrFilename = isPlayableBuild
+                ? codeMd5 + ".webgl.wasm.code.unityweb.wasm.br"
+                : codeMd5 + ".wasm.br";
+            return Brotlib(codeBrFilename, codePath, Path.Combine(config.ProjectConf.DST, miniGameDir, "wasmcode", codeBrFilename));
         }
 
         private static void InsertPreviewCode()
@@ -1693,81 +1928,104 @@ namespace WeChatWASM
                     "      ]\n" +
                     "    },"
                 },
-                // game.js 嵌入：有url启动参数进入预览盒子
                 new Rule()
                 {
-                    old = "const managerConfig = {",
+                    old = "import commFrameWork from \"./framework\";",
                     newStr =
+                    "import commFrameWork from \"./framework\";\n" +
+                    "\n" +
+                    "// ==================== MiniGame Preview Injection START ====================\n" +
                     "export let minigamePreview;\n" +
                     "let isStarted = false;\n" +
-                    "wx.onShow((res) => {\n" +
-                    "  console.warn('onShow: ' + JSON.stringify(res));\n" +
-                    "  // res.query.url = 'localhost:8044';\n" +
-                    "  if (!isStarted) {\n" +
-                    "    isStarted = true;\n" +
-                    "    if (res.query.url) {\n" +
-                    "      startPreview(res.query.url);\n" +
-                    "    } else {\n" +
-                    "      startGame();\n" +
-                    "    }\n" +
-                    "  } else if (res.query.url) { // 扫预览码进入\n" +
-                    "    wx.restartMiniProgram({\n" +
-                    "      path: `/?url=${res.query.url}`\n" +
-                    "    });\n" +
-                    "  }\n" +
-                    "})\n" +
+                    "\n" +
                     "function startPreview(url) {\n" +
                     "  wx.setEnableDebug({ enableDebug: true });\n" +
                     "  const [ip, port] = url.split(':');\n" +
                     "  let MiniGamePreview;\n" +
-                    "  if (requirePlugin) {\n" +
-                    "    try {\n" +
-                    "      MiniGamePreview = requirePlugin('MiniGamePreviewPlugin', {\n" +
-                    "        enableRequireHostModule: true,\n" +
-                    "        customEnv: {\n" +
-                    "          wx,\n" +
-                    "          canvas,\n" +
-                    "          gameGlobal: {...GameGlobal},\n" +
-                    "        },\n" +
-                    "      }).default;\n" +
-                    "    } catch (e) {\n" +
-                    "      console.error(e);\n" +
-                    "    }\n" +
-                    "    minigamePreview = new MiniGamePreview({\n" +
-                    "      ip: ip,\n" +
-                    "      port: port\n" +
-                    "    })\n" +
-                    "    minigamePreview.initStartPage();\n" +
+                    "  try {\n" +
+                    "    MiniGamePreview = requirePlugin('MiniGamePreviewPlugin', {\n" +
+                    "      enableRequireHostModule: true,\n" +
+                    "      customEnv: {\n" +
+                    "        wx,\n" +
+                    "        canvas,\n" +
+                    "        gameGlobal: { ...GameGlobal },\n" +
+                    "      },\n" +
+                    "    }).default;\n" +
+                    "  } catch (e) {\n" +
+                    "    console.error('[Preview] requirePlugin failed:', e);\n" +
+                    "    return;\n" +
+                    "  }\n" +
+                    "  minigamePreview = new MiniGamePreview({ ip, port });\n" +
+                    "  minigamePreview.initStartPage();\n" +
+                    "}\n" +
+                    "\n" +
+                    "function startGame() {\n" +
+                    "  if (GameGlobal.canUseiOSAutoGC && WXGameKit.gameInstance.iOSAutoGCInterval !== 0) {\n" +
+                    "    setInterval(() => {\n" +
+                    "      wx.triggerGC();\n" +
+                    "    }, WXGameKit.gameInstance.iOSAutoGCInterval);\n" +
+                    "  }\n" +
+                    "  if (typeof WXGameKit.loader !== 'undefined') {\n" +
+                    "    WXGameKit.loader.setModuleFunctionHandler(commFrameWork);\n" +
+                    "    WXGameKit.loader.start().then(() => {\n" +
+                    "      console.log('start success');\n" +
+                    "    }).catch((err) => {\n" +
+                    "      console.error('start fail', err);\n" +
+                    "    });\n" +
                     "  }\n" +
                     "}\n" +
-                    "function startGame() {\n" +
-                    "const managerConfig = {",
+                    "\n" +
+                    "// 冷启动入口：读取启动参数决定走预览还是正常启动\n" +
+                    "const launchOpts = wx.getLaunchOptionsSync();\n" +
+                    "if (launchOpts && launchOpts.query && launchOpts.query.url) {\n" +
+                    "  isStarted = true;\n" +
+                    "  startPreview(launchOpts.query.url);\n" +
+                    "} else {\n" +
+                    "  isStarted = true;\n" +
+                    "  startGame();\n" +
+                    "}\n" +
+                    "\n" +
+                    "// 热启动/扫码进入兜底：已启动且扫码带 url，重启小程序进入预览\n" +
+                    "wx.onShow((res) => {\n" +
+                    "  console.warn('onShow: ' + JSON.stringify(res));\n" +
+                    "  if (isStarted && res.query && res.query.url) {\n" +
+                    "    wx.restartMiniProgram({\n" +
+                    "      path: `/?url=${res.query.url}`\n" +
+                    "    });\n" +
+                    "  }\n" +
+                    "});\n" +
+                    "// ==================== MiniGame Preview Injection END ======================\n"
                 },
-                // game.js 括号补齐
+                // 屏蔽原 game.ts 里的启动逻辑：把 setInterval 那一大段注释掉（已被 startGame 接管）
                 new Rule()
                 {
-                    old = "    }\n});",
-                    newStr = "    }\n});}",
+                    old = "if (GameGlobal.canUseiOSAutoGC && WXGameKit.gameInstance.iOSAutoGCInterval !== 0)",
+                    newStr = "if (false && GameGlobal.canUseiOSAutoGC && WXGameKit.gameInstance.iOSAutoGCInterval !== 0)"
                 },
-                // unity-sdk/module-helper.js 引入预览插件
+                new Rule()
+                {
+                    old = "if (typeof WXGameKit.loader !== 'undefined')",
+                    newStr = "if (false && typeof WXGameKit.loader !== 'undefined')"
+                },
+                // wx-game-kit/wx-wasm-sdk/module-helper.js 引入预览插件（保留 minigamePreview 引用）
                 new Rule()
                 {
                     old = "import { MODULE_NAME } from './conf';",
                     newStr = "import { MODULE_NAME } from './conf';\n" +
-                    "import { minigamePreview } from '../game';",
+                    "import { minigamePreview } from '../../game';",
                 },
-                // unity-sdk/module-helper.js 预览环境下hookAPI
+                // wx-game-kit/wx-wasm-sdk/module-helper.js 预览环境下 hook SendMessage
                 new Rule()
                 {
-                    old = "this._send = GameGlobal.Module.SendMessage;",
+                    old = "this._send = WXGameKit.loader.module.SendMessage;",
                     newStr = "if (minigamePreview) {\n" +
-                    "        this._send = minigamePreview.getPreviewSend();\n" +
-                    "      } else {\n" +
-                    "        this._send = GameGlobal.Module.SendMessage;\n" +
-                    "      }",
+                    "            this._send = minigamePreview.getPreviewSend();\n" +
+                    "        } else {\n" +
+                    "            this._send = WXGameKit.loader.module.SendMessage;\n" +
+                    "        }",
                 }
             };
-            string[] files = { "game.js", "game.json", "unity-sdk/module-helper.js" };
+            string[] files = { "game.js", "game.json", "wx-game-kit/wx-wasm-sdk/module-helper.js" };
             ReplaceFileContent(files, rules);
             Debug.LogWarning("[WeChat Preview] InsertPreviewCode End");
         }
@@ -1968,29 +2226,70 @@ namespace WeChatWASM
             {
                 dst = Path.Combine(config.ProjectConf.DST, miniGameDir);
             }
-            string content = File.ReadAllText(Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", defaultTemplateDir, "unity-sdk", "index.js"), Encoding.UTF8);
-            content = content.Replace("$unityVersion$", Application.unityVersion);
-            File.WriteAllText(Path.Combine(dst, "unity-sdk", "index.js"), content, Encoding.UTF8);
-            // content = File.ReadAllText(Path.Combine(Application.dataPath, "WX-WASM-SDK-V2", "Runtime", "wechat-default", "unity-sdk", "storage.js"), Encoding.UTF8);
+
+            if (isPlayableBuild)
+            {
+                string indexJsSrc = Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", defaultTemplateDir, "unity-sdk", "index.js");
+                string indexJsDst = Path.Combine(dst, "unity-sdk", "index.js");
+                if (File.Exists(indexJsSrc))
+                {
+                    string content = File.ReadAllText(indexJsSrc, Encoding.UTF8);
+                    content = content.Replace("$unityVersion$", Application.unityVersion);
+                    File.WriteAllText(indexJsDst, content, Encoding.UTF8);
+                }
+                else
+                {
+                    UnityEngine.Debug.LogWarningFormat("[Playable] unity-sdk/index.js 模板不存在：{0}", indexJsSrc);
+                }
+            }
+
+            // storage.js 需要替换 $PreLoadKeys 占位符
             if (!isPlayableBuild)
             {
-                content = File.ReadAllText(Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", defaultTemplateDir, "unity-sdk", "storage.js"), Encoding.UTF8);
+                string content = File.ReadAllText(Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", defaultTemplateDir, "wx-game-kit", "wx-wasm-sdk", "storage.js"), Encoding.UTF8);
                 var PreLoadKeys = config.PlayerPrefsKeys.Count > 0 ? JsonMapper.ToJson(config.PlayerPrefsKeys) : "[]";
                 content = content.Replace("'$PreLoadKeys'", PreLoadKeys);
-                File.WriteAllText(Path.Combine(dst, "unity-sdk", "storage.js"), content, Encoding.UTF8);
+                File.WriteAllText(Path.Combine(dst, "wx-game-kit", "wx-wasm-sdk", "storage.js"), content, Encoding.UTF8);
             }
-            // 修改纹理dxt
-            // content = File.ReadAllText(Path.Combine(Application.dataPath, "WX-WASM-SDK-V2", "Runtime", "wechat-default", "unity-sdk", "texture.js"), Encoding.UTF8);
-            content = File.ReadAllText(Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", defaultTemplateDir, "unity-sdk", "texture.js"), Encoding.UTF8);
-            File.WriteAllText(Path.Combine(dst, "unity-sdk", "texture.js"), content, Encoding.UTF8);
         }
 
         public static string HandleLoadingImage()
         {
-            var info = AssetDatabase.LoadAssetAtPath<Texture>(config.ProjectConf.bgImageSrc);
-            var oldFilename = Path.GetFileName(defaultImgSrc);
-            var newFilename = Path.GetFileName(config.ProjectConf.bgImageSrc);
-            if (config.ProjectConf.bgImageSrc != defaultImgSrc)
+            var bgImageSrc = config.ProjectConf.bgImageSrc;
+            var info = string.IsNullOrEmpty(bgImageSrc) ? null : AssetDatabase.LoadAssetAtPath<Texture>(bgImageSrc);
+            var defaultImgName = Path.GetFileName(defaultImgSrc);
+
+            // 旧版本插件升级后，配置中可能仍保存着旧目录下的封面图路径（如 WX-WASM-SDK-V2），
+            // 该路径对应的资源已经不存在，LoadAssetAtPath 会返回 null，直接访问会抛 NullReferenceException
+            if (info == null)
+            {
+                if (!string.IsNullOrEmpty(bgImageSrc) && bgImageSrc != defaultImgSrc)
+                {
+                    UnityEngine.Debug.LogWarningFormat(
+                        "[Converter] 启动背景图 {0} 不存在，将使用默认背景图 {1}。如果使用的是自定义图片，请在导出设置中重新指定。",
+                        bgImageSrc, defaultImgSrc);
+                }
+
+                // 旧版本的默认封面图路径可以直接迁移到新版本的默认路径
+                if (string.IsNullOrEmpty(bgImageSrc) || legacyDefaultImgSrcs.Any(src => string.Equals(src, bgImageSrc, StringComparison.OrdinalIgnoreCase)))
+                {
+                    config.ProjectConf.bgImageSrc = defaultImgSrc;
+                    EditorUtility.SetDirty(config);
+                    AssetDatabase.SaveAssets();
+                }
+
+                bgImageSrc = defaultImgSrc;
+                info = AssetDatabase.LoadAssetAtPath<Texture>(bgImageSrc);
+                if (info == null)
+                {
+                    UnityEngine.Debug.LogWarningFormat("[Converter] 默认背景图 {0} 不存在，跳过封面图处理。", defaultImgSrc);
+                    return "wx-game-kit/images/" + defaultImgName;
+                }
+            }
+
+            var oldFilename = defaultImgName;
+            var newFilename = Path.GetFileName(bgImageSrc);
+            if (bgImageSrc != defaultImgSrc)
             {
                 // 图片宽高不能超过2048
                 if (info.width > 2048 || info.height > 2048)
@@ -1998,13 +2297,13 @@ namespace WeChatWASM
                     throw new Exception("封面图宽高不可超过2048");
                 }
 
-                File.Delete(Path.Combine(config.ProjectConf.DST, miniGameDir, "images", oldFilename));
-                File.Copy(config.ProjectConf.bgImageSrc, Path.Combine(config.ProjectConf.DST, miniGameDir, "images", newFilename), true);
-                return "images/" + Path.GetFileName(config.ProjectConf.bgImageSrc);
+                File.Delete(Path.Combine(config.ProjectConf.DST, miniGameDir, "wx-game-kit", "images", oldFilename));
+                File.Copy(bgImageSrc, Path.Combine(config.ProjectConf.DST, miniGameDir, "wx-game-kit", "images", newFilename), true);
+                return "wx-game-kit/images/" + newFilename;
             }
             else
             {
-                return "images/" + Path.GetFileName(defaultImgSrc);
+                return "wx-game-kit/images/" + defaultImgName;
             }
         }
         /// <summary>
@@ -2244,6 +2543,7 @@ namespace WeChatWASM
                 config.CompileOptions.enableProfileStats ? "true" : "false",
                 config.CompileOptions.iOSAutoGCInterval.ToString(),
                 dataFileSize,
+                dataFileSize,
                 IsInstantGameAutoStreaming() ? "true" : "false",
                 (config.CompileOptions.DevelopBuild && config.CompileOptions.enableRenderAnalysis) ? "true" : "false",
                 config.ProjectConf.IOSDevicePixelRatio.ToString(),
@@ -2279,13 +2579,27 @@ namespace WeChatWASM
                 "false",
                 config.CompileOptions.enableEmscriptenGLX ? "true" : "false",
                 config.CompileOptions.enableiOSMetal ? "true" : "false",
-                EnableRenderThread ? "true" : "false"
+                // unity common adapt: $FEATURE_JSON
+                EnableRenderThread
+                    ? "{ \"useOffscreenCanvas\": true, \"preferThreads\": true }"
+                    : "{}"
             });
 
             List<Rule> replaceList = new List<Rule>(replaceArrayList);
-            List<string> files = new List<string> { "game.js", "game.json", "project.config.json", "unity-namespace.js", "check-version.js", "unity-sdk/font/index.js" };
+            List<string> files = new List<string> {
+                "game.js",
+                "game.json",
+                "project.config.json",
+                "wx-game-kit/config.json",
+                "wx-game-kit/check-version.js",
+                "wx-game-kit/init.js",
+                "wx-game-kit/custom/custom-instance.js",
+                "wx-game-kit/custom/handlers.js",
+                "wx-game-kit/wx-wasm-sdk/font/index.js"
+            };
             if (isPlayableBuild)
             {
+                // Playable 模板暂未同步改造，保留旧路径
                 files = new List<string> { "game.js", "game.json", "project.config.json", "unity-namespace.js", "check-version.js" };
             }
 
@@ -2293,7 +2607,7 @@ namespace WeChatWASM
             {
                 ReplaceFileContent(files.ToArray(), replaceList.ToArray(), WXRuntimeExtEnvDef.PreviewDst);
                 BuildTemplate.mergeJSON(
-                    Path.Combine(Application.dataPath, "WX-WASM-SDK-V2", "Editor", "template", "minigame"),
+                    Path.Combine(Application.dataPath, "WX-WASM-SDK-V3", "Editor", "template", "minigame"),
                     WXRuntimeExtEnvDef.PreviewDst
                 );
             }
@@ -2301,7 +2615,7 @@ namespace WeChatWASM
             {
                 ReplaceFileContent(files.ToArray(), replaceList.ToArray());
                 BuildTemplate.mergeJSON(
-                    Path.Combine(Application.dataPath, "WX-WASM-SDK-V2", "Editor", "template", "minigame"),
+                    Path.Combine(Application.dataPath, "WX-WASM-SDK-V3", "Editor", "template", "minigame"),
                     Path.Combine(config.ProjectConf.DST, miniGameDir)
                 );
             }
@@ -2341,7 +2655,11 @@ namespace WeChatWASM
                     foreach (string path in Directory.GetFiles(dstDir))
                     {
                         FileInfo fileInfo = new FileInfo(path);
-                        if (fileInfo.Name.Contains("webgl.data.unityweb.bin.txt") || fileInfo.Name.Contains("webgl.data.unityweb.bin.br"))
+                        // 兼容清理：通用模板新命名（.data.bin / .data.bin.br）及历史老命名（.webgl.data.unityweb.bin.txt / .bin.br）
+                        if (fileInfo.Name.EndsWith(".data.bin")
+                            || fileInfo.Name.EndsWith(".data.bin.br")
+                            || fileInfo.Name.Contains("webgl.data.unityweb.bin.txt")
+                            || fileInfo.Name.Contains("webgl.data.unityweb.bin.br"))
                         {
                             File.Delete(fileInfo.FullName);
                         }
@@ -2401,7 +2719,7 @@ namespace WeChatWASM
             }
             else
             {
-                string jsLibRootDir = $"Assets{DS}WX-WASM-SDK-V2{DS}Runtime{DS}Plugins{DS}";
+                string jsLibRootDir = $"Assets{DS}WX-WASM-SDK-V3{DS}Runtime{DS}Plugins{DS}";
 
                 // 下方顺序不可变动
                 jsLibs = new string[]
@@ -2490,25 +2808,44 @@ namespace WeChatWASM
         }
         public static void ConvertForThread()
         {
-            string workerDir = Path.Combine(config.ProjectConf.DST, miniGameDir, "workers", "response");
-            string workerFrameworkPath = Path.Combine(workerDir, frameworkFilename);
+            // 对齐通用模板多线程产物结构：
+            //   minigame/framework.js            主线程 framework
+            //   minigame/workers/framework.js    worker framework 副本
+            //   minigame/workers/webgl.worker.js pthread worker 入口
+            string workerDir = Path.Combine(config.ProjectConf.DST, miniGameDir, "workers");
+            Directory.CreateDirectory(workerDir);
+
+            string workerFrameworkPath = Path.Combine(workerDir, "framework.js");
             string workerIndexPath = Path.Combine(workerDir, wasmWorkerIndexFilename);
 
-
-            // 拷贝胶水层到worker里并替换
-            File.Copy(Path.Combine(config.ProjectConf.DST, miniGameDir, frameworkFilename), workerFrameworkPath);
+            // 1) worker framework 副本，复制主线程 framework.js ，再应用 WorkerThread 规则
+            string mainFrameworkPath = Path.Combine(config.ProjectConf.DST, miniGameDir, "framework.js");
+            if (!File.Exists(mainFrameworkPath))
+            {
+                UnityEngine.Debug.LogError("[Converter] ConvertForThread failed: main framework not found at " + mainFrameworkPath);
+                return;
+            }
+            File.Copy(mainFrameworkPath, workerFrameworkPath, overwrite: true);
             string text = File.ReadAllText(workerFrameworkPath, Encoding.UTF8);
+            text = ReplaceRules.WorkerThreadHeader + text;
             text = ReplaceByRegex(text, ReplaceRules.WorkerThreadRules(), "WorkerThreadReplaceRules");
+            // 不追加 WorkerThreadFooter
+            File.WriteAllText(workerFrameworkPath, text, new UTF8Encoding(false));
+            UnityEngine.Debug.Log("[Converter] worker framework generated: " + workerFrameworkPath);
 
-            text += ReplaceRules.WorkerThreadFooter;
-            File.WriteAllText(workerFrameworkPath, text);
-
-            // 拷贝worker.js到worker里并替换
-            File.Copy(Path.Combine(config.ProjectConf.DST, webglDir, "Build", wasmWorkerIndexFilename), workerIndexPath);
+            // 2) worker 入口，基于团结引擎导出的 /webgl/Build/webgl.worker.js 应用 WorkerIndex 规则
+            string sourceWorkerJs = Path.Combine(config.ProjectConf.DST, webglDir, "Build", wasmWorkerIndexFilename);
+            if (!File.Exists(sourceWorkerJs))
+            {
+                UnityEngine.Debug.LogError("[Converter] ConvertForThread failed: pthread worker entry not found at " + sourceWorkerJs);
+                return;
+            }
+            File.Copy(sourceWorkerJs, workerIndexPath, overwrite: true);
             text = File.ReadAllText(workerIndexPath, Encoding.UTF8);
             text = ReplaceByRegex(text, ReplaceRules.WorkerIndexRules(), "WorkerIndexReplaceRules");
             text += ReplaceRules.WorkerIndexFooter;
-            File.WriteAllText(workerIndexPath, text);
+            File.WriteAllText(workerIndexPath, text, new UTF8Encoding(false));
+            UnityEngine.Debug.Log("[Converter] worker entry generated: " + workerIndexPath);
         }
     }
 
