@@ -136,6 +136,41 @@ namespace WeChatWASM
             }
         }
 
+        /// <summary>
+        /// 当前是否为 WebGPU 导出。
+        /// 团结引擎（2026 起）取消了 useWxWebGPU / miniGameWxWebGPUBuild 打包开关，改为运行时分发，
+        /// 因此这里以工程实际的 Graphics API 为准：列表里出现 WebGPU 即视为 WebGPU 包。
+        /// 用 ToString() 比较是为了兼容不同引擎版本对 WebGPU 的枚举定义（Unity 本身没有该值）。
+        /// </summary>
+        public static bool UseWxWebGPU
+        {
+            get
+            {
+                try
+                {
+#if PLATFORM_WEIXINMINIGAME
+                    var target = BuildTarget.WeixinMiniGame;
+#else
+                    var target = BuildTarget.WebGL;
+#endif
+                    var apis = PlayerSettings.GetGraphicsAPIs(target);
+                    if (apis == null) return false;
+                    foreach (var api in apis)
+                    {
+                        if (api.ToString().IndexOf("WebGPU", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            return true;
+                        }
+                    }
+                }
+                catch (System.Exception)
+                {
+                    // 低版本引擎没有 WeixinMiniGame 目标 / 读取失败时，退回 WebGL 语义
+                }
+                return false;
+            }
+        }
+
         private static bool EnableWasmException
         {
             get
@@ -2307,7 +2342,7 @@ namespace WeChatWASM
                 config.ProjectConf.bundleHashLength.ToString(),
                 bundlePathIdentifierStr,
                 excludeFileExtensionsStr,
-                config.CompileOptions.Webgl2 ? "2" : "1",
+                GetContextTypeValue(),
                 Application.unityVersion,
                 WXExtEnvDef.pluginVersion,
                 config.ProjectConf.dataFileSubPrefix,
@@ -2388,6 +2423,19 @@ namespace WeChatWASM
             Emit(LifeCycle.afterBuildTemplate);
 
             UnityEngine.Debug.LogFormat("[Converter] that to modify configs ended");
+        }
+
+        /// <summary>
+        /// $WEBGL_VERSION 的取值，写进 game.js 的 managerConfig.contextConfig.contextType。
+        /// 与基础库 CanvasContextTypeEnum / MainCanvasTypeMap 对齐：
+        /// 1=webgl1，2=webgl2/WebGL2.0，5=wxmetal（iOS Metal），6=webgpu。
+        /// WebGPU 包必须给 6：插件据此不创建 GL/Metal 上下文，否则主画布会被先占成 webgl，
+        /// 导致后续 canvas.getContext('webgpu') 返回 null。
+        /// </summary>
+        private static string GetContextTypeValue()
+        {
+            if (UseWxWebGPU) return "6";
+            return config.CompileOptions.Webgl2 ? "2" : "1";
         }
 
         /// <summary>
