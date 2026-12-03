@@ -5,6 +5,10 @@ import { formatJsonStr, uid } from './utils';
 import { resumeWebAudio } from './audio/utils';
 const ads = {};
 export default {
+  
+  WXGetAdObject(id) {
+    return ads[id];
+  },
     WXCreateBannerAd(conf) {
         const config = formatJsonStr(conf);
         config.style = JSON.parse(config.styleRaw || '{}');

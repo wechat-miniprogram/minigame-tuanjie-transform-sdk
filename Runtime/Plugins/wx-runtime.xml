@@ -3387,6 +3387,56 @@
             用户态签名, 详见[《签名详解》](https://developers.weixin.qq.com/miniprogram/dev/platform-capabilities/industry/virtual-payment.html)
             </summary>
         </member>
+        <member name="F:WeChatWASM.Info.curveIdStr">
+            <summary>
+            当前用户所使用 5-15 关整体难度轨迹
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.Info.durationMs">
+            <summary>
+            本关实际游戏时间
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.Info.failCount">
+            <summary>
+            本关内失误次数
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.Info.hintUsed">
+            <summary>
+            本关消耗提示数
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.Info.levelId">
+            <summary>
+            当前所处的关卡 ID
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.Info.retryCount">
+            <summary>
+            本关重试次数
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.SetServerSideVerificationDataOption.customData">
+            <summary>
+            自定义数据
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.SetServerSideVerificationDataOption.rewardAmount">
+            <summary>
+            奖励个数
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.SetServerSideVerificationDataOption.rewardItem">
+            <summary>
+            奖励品类
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.SetServerSideVerificationDataOption.userId">
+            <summary>
+            用户 id
+            </summary>
+        </member>
         <member name="F:WeChatWASM.Gamepad.axes">
             <summary>
             一个表示控制器设备上存在的坐标轴的数组 (比如控制器摇杆)。
@@ -8977,34 +9027,87 @@
             - 48000: 48000 采样率;
             </summary>
         </member>
-        <member name="T:WeChatWASM.WXRewardedVideoAd">
-            <summary>
-            激励视频广告，详见 https://developers.weixin.qq.com/minigame/dev/guide/open-ability/ad/rewarded-video-ad.html
-            </summary>
-        </member>
         <member name="M:WeChatWASM.WXRewardedVideoAd.Load(System.Action{WeChatWASM.WXTextResponse},System.Action{WeChatWASM.WXADErrorResponse})">
             <summary>
-            加载激励视频广告
+            [Promise RewardedVideoAd.load()](https://developers.weixin.qq.com/minigame/dev/api/ad/RewardedVideoAd.load.html)
+            加载激励视频广告。
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WXRewardedVideoAd.OffClose(System.Action{WeChatWASM.WXRewardedVideoAdOnCloseResponse})">
+            <summary>
+            [RewardedVideoAd.offClose(function listener)](https://developers.weixin.qq.com/minigame/dev/api/ad/RewardedVideoAd.offClose.html)
+            移除用户点击 `关闭广告` 按钮的事件的监听函数
+            **示例代码**
+            ```js
+            const listener = function (res) { console.log(res) }
+            RewardedVideoAd.onClose(listener)
+            RewardedVideoAd.offClose(listener) // 需传入与监听时同一个的函数对象
+            ```
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WXRewardedVideoAd.OffError">
+            <summary>
+            [RewardedVideoAd.offError(function listener)](https://developers.weixin.qq.com/minigame/dev/api/ad/RewardedVideoAd.offError.html)
+            移除激励视频错误事件的监听函数
+            **示例代码**
+            ```js
+            const listener = function (res) { console.log(res) }
+            RewardedVideoAd.onError(listener)
+            RewardedVideoAd.offError(listener) // 需传入与监听时同一个的函数对象
+            ```
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WXRewardedVideoAd.OffLoad">
+            <summary>
+            [RewardedVideoAd.offLoad(function listener)](https://developers.weixin.qq.com/minigame/dev/api/ad/RewardedVideoAd.offLoad.html)
+            移除激励视频广告加载事件的监听函数
+            **示例代码**
+            ```js
+            const listener = function (res) { console.log(res) }
+            RewardedVideoAd.onLoad(listener)
+            RewardedVideoAd.offLoad(listener) // 需传入与监听时同一个的函数对象
+            ```
             </summary>
         </member>
         <member name="M:WeChatWASM.WXRewardedVideoAd.OnClose(System.Action{WeChatWASM.WXRewardedVideoAdOnCloseResponse})">
             <summary>
-            监听用户点击 关闭广告 按钮的事件。
+            [RewardedVideoAd.onClose(function listener)](https://developers.weixin.qq.com/minigame/dev/api/ad/RewardedVideoAd.onClose.html)
+            监听用户点击 `关闭广告` 按钮的事件。
             </summary>
-            <param name="action">用户点击 关闭广告 按钮的事件的回调函数</param>
         </member>
-        <member name="M:WeChatWASM.WXRewardedVideoAd.OffClose(System.Action{WeChatWASM.WXRewardedVideoAdOnCloseResponse})">
+        <member name="M:WeChatWASM.WXRewardedVideoAd.SetMiniGameAutoIntelligenceInfo(WeChatWASM.Info)">
             <summary>
-            取消监听用户点击 关闭广告 按钮的事件
+            [RewardedVideoAd.setMiniGameAutoIntelligenceInfo(Object info)](https://developers.weixin.qq.com/minigame/dev/api/ad/RewardedVideoAd.setMiniGameAutoIntelligenceInfo.html)
+            设置小游戏智能托管关卡信息。须在 load() 前调用，下次广告请求会带上。
             </summary>
-            <param name="action">用户点击 关闭广告 按钮的事件的回调函数</param>
+        </member>
+        <member name="M:WeChatWASM.WXRewardedVideoAd.SetServerSideVerificationData(WeChatWASM.SetServerSideVerificationDataOption)">
+            <summary>
+            [RewardedVideoAd.setServerSideVerificationData(Object object)](https://developers.weixin.qq.com/minigame/dev/api/ad/RewardedVideoAd.setServerSideVerificationData.html)
+            需要基础库： `3.10.3`
+            设置激励广告服务端校验的自定义透传字段。需在 RewardedVideoAd.show() 之前调用。详细参考[激励广告服务端验证接入指引](https://developers.weixin.qq.com/minigame/dev/guide/security/antiadcheat.html)。
+            **示例代码**
+            ```js
+            const videoAd = wx.createRewardedVideoAd({
+            adUnitId: 'XXX'
+            })
+            if (videoAd.setServerSideVerificationData) {
+            videoAd.setServerSideVerificationData({
+            userId: 'XXX',
+            rewardItem: '金币',
+            rewardAmount: 10,
+            customData: 'XXX'
+            })
+            }
+            videoAd.show()
+            ```
+            </summary>
         </member>
         <member name="M:WeChatWASM.WXRewardedVideoAd.ReportShareBehavior(WeChatWASM.RequestAdReportShareBehaviorParam)">
             <summary>
             上报行为
             需要基础库： `2.24.5`
             </summary>
-            <returns></returns>
         </member>
         <member name="M:WeChatWASM.WXSDKManagerHandler.GetLaunchOperaHandler">
             <summary>

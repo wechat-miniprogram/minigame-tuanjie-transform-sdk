@@ -22,6 +22,7 @@ const typeMap = {
     arrayBuffer: [],
     string: '',
     number: 0,
+    long: 0,
     bool: false,
     object: {},
 };
@@ -33,6 +34,110 @@ const interfaceTypeMap = {
     bool: 'boolean',
     object: 'object',
 };
+/**
+ * LitJson 没有注册 long -> double 的 importer：JSON 里超过 int32 的整数会被解析成
+ * Int64 token，下发到 C# 的 double 字段直接抛
+ * "Can't assign value ... (type System.Int64) to type System.Double"，并中断整个回调。
+ * 由于 JSON.stringify 无法给整数补小数点，JS 侧没法把这类值序列化成 Double token，
+ * 所以在 C# 补上 JsonMapper.RegisterImporter<long, double> 之前，只能选择不下发。
+ * C# 修好后把这个常量改成 false 即可恢复下发。
+ */
+const dropInt64ToNumber = true;
+// 同一个字段只告警一次，避免高频回调刷屏
+const warnedFields = {};
+function warnDropField(type, key, value, reason) {
+    const tag = `${type}.${key}`;
+    if (warnedFields[tag]) {
+        return;
+    }
+    warnedFields[tag] = true;
+    let valueText;
+    try {
+        valueText = JSON.stringify(value);
+    }
+    catch (e) {
+        valueText = `${value}`;
+    }
+    console.warn(`[WXSDK] 已丢弃字段 ${tag}：${reason}，实际值 ${valueText}（${typeof value}）`);
+}
+/**
+ * C# 侧 bool 只接受 true/false，数字和字符串必须在 JS 侧解析清楚
+ * 返回 undefined 表示无法转换
+ */
+function parseBool(value) {
+    if (typeof value === 'boolean') {
+        return value;
+    }
+    if (typeof value === 'number') {
+        return value !== 0;
+    }
+    if (typeof value === 'string') {
+        const text = value.trim().toLowerCase();
+        if (text === 'true' || text === '1') {
+            return true;
+        }
+        if (text === 'false' || text === '0' || text === '') {
+            return false;
+        }
+    }
+    return undefined;
+}
+/**
+ * C# 侧 long 只接受整数，浮点和科学计数法都会让 LitJson 抛异常
+ * 返回 undefined 表示无法转换
+ */
+function parseLong(value) {
+    let num;
+    if (typeof value === 'number') {
+        num = value;
+    }
+    else if (typeof value === 'string' && value.trim() !== '') {
+        num = Number(value);
+    }
+    else {
+        return undefined;
+    }
+    // 超出 JS 安全整数范围的值精度已经不可信，不下发
+    if (!Number.isFinite(num) || Math.abs(num) > 9007199254740991) {
+        return undefined;
+    }
+    return Math.trunc(num);
+}
+/**
+ * C# 侧 number 是 double，NaN/Infinity 会被序列化成 null，非可空类型会抛异常
+ * 返回 undefined 表示无法转换
+ */
+function parseNumber(value) {
+    let num;
+    if (typeof value === 'number') {
+        num = value;
+    }
+    else if (typeof value === 'string' && value.trim() !== '') {
+        num = Number(value);
+    }
+    else {
+        return undefined;
+    }
+    return Number.isFinite(num) ? num : undefined;
+}
+/**
+ * C# 侧 IAnyObject 映射成 Dictionary<string, string>，值只能是字符串或 null，
+ * 数字/布尔/对象都会让 LitJson 抛异常
+ */
+function stringifyDictValues(dict) {
+    Object.keys(dict).forEach((key) => {
+        if (dict[key] === null || typeof dict[key] === 'undefined') {
+            delete dict[key];
+        }
+        else if (typeof dict[key] === 'object') {
+            dict[key] = JSON.stringify(dict[key]);
+        }
+        else if (typeof dict[key] !== 'string') {
+            dict[key] = `${dict[key]}`;
+        }
+    });
+    return dict;
+}
 /**
  * 统一uid调用
  */
@@ -96,82 +201,175 @@ export function formatResponse(type, data, id) {
     }
     // 遍历提前声明的类型，看JSAPI是否有对应的返回，如果没有，则需要补充，如果返回类型错误，则需要修正
     Object.keys(conf).forEach((key) => {
-        if (data[key] === null || typeof data[key] === 'undefined') {
-            if (typeof typeMap[conf[key]] === 'undefined') {
-                if (conf[key].indexOf('[]') > -1) {
+        const target = conf[key];
+        const value = data[key];
+        // 缺省值：C# 侧的非可空值类型不接受 null，必须补一个同类型的默认值
+        if (value === null || typeof value === 'undefined') {
+            if (typeof typeMap[target] === 'undefined') {
+                if (target.indexOf('[]') > -1) {
                     data[key] = [];
                 }
                 else {
                     data[key] = {};
-                    if (ResType[conf[key]]) {
-                        formatResponse(conf[key], data[key]);
+                    if (ResType[target]) {
+                        formatResponse(target, data[key]);
                     }
                 }
             }
             else {
-                data[key] = typeMap[conf[key]];
+                data[key] = typeMap[target];
             }
+            return;
         }
-        else if (conf[key] === 'long') {
-            data[key] = parseInt(data[key], 10);
+        // 整数（C# long）
+        if (target === 'long') {
+            const num = parseLong(value);
+            if (typeof num === 'undefined') {
+                delete data[key];
+                warnDropField(type, key, value, '无法转换成整数');
+            }
+            else {
+                data[key] = num;
+            }
+            return;
         }
-        else if (conf[key] === 'number' && typeof data[key] === 'string') {
-            data[key] = Number(data[key]);
+        // 数值（C# double）
+        if (target === 'number') {
+            const num = parseNumber(value);
+            if (typeof num === 'undefined') {
+                delete data[key];
+                warnDropField(type, key, value, '无法转换成数值');
+                return;
+            }
+            if (dropInt64ToNumber && Number.isInteger(num) && (num > 2147483647 || num < -2147483648)) {
+                delete data[key];
+                warnDropField(type, key, value, 'int64 无法下发到 double 字段');
+                return;
+            }
+            data[key] = num;
+            return;
         }
-        else if (conf[key] === 'string' && typeof data[key] === 'number') {
-            data[key] = `${data[key]}`;
+        // 布尔（C# bool）
+        if (target === 'bool') {
+            const bool = parseBool(value);
+            if (typeof bool === 'undefined') {
+                delete data[key];
+                warnDropField(type, key, value, '无法转换成布尔值');
+            }
+            else {
+                data[key] = bool;
+            }
+            return;
         }
-        else if (conf[key] === 'string' && typeof data[key] === 'object') {
-            data[key] = JSON.stringify(data[key]);
+        // 字符串（C# string）
+        if (target === 'string') {
+            if (typeof value === 'number' || typeof value === 'boolean') {
+                data[key] = `${value}`;
+            }
+            else if (typeof value === 'object') {
+                data[key] = JSON.stringify(value);
+            }
+            return;
         }
-        else if (conf[key] === 'bool' && (typeof data[key] === 'number' || typeof data[key] === 'string')) {
-            data[key] = !!data[key];
-        }
-        else if (conf[key] === 'arrayBuffer') {
-            if (id) {
+        // 二进制（C# byte[]）
+        if (target === 'arrayBuffer') {
+            if (id && value instanceof ArrayBuffer) {
                 // arrayBuffer需要特殊处理，先存到缓存中
-                cacheArrayBuffer(id, data[key]);
-                data.arrayBufferLength = data[key].byteLength;
+                cacheArrayBuffer(id, value);
+                data.arrayBufferLength = value.byteLength;
                 data[key] = [];
             }
-            else if (data[key] instanceof ArrayBuffer) {
-                data[key] = new Uint8Array(data[key]);
-                data[key] = Array.from(data[key]);
+            else if (value instanceof ArrayBuffer) {
+                data[key] = Array.from(new Uint8Array(value));
             }
             else {
                 data[key] = [];
             }
+            return;
         }
-        else if (typeof data[key] === 'object' && conf[key] === 'object') {
-            Object.keys(data[key]).forEach((v) => {
-                if (typeof data[key][v] === 'object') {
-                    data[key][v] = JSON.stringify(data[key][v]);
-                }
-                else {
-                    data[key][v] += '';
-                }
-            });
+        // 动态字典（C# object）
+        if (target === 'object') {
+            if (typeof value !== 'object') {
+                delete data[key];
+                warnDropField(type, key, value, '无法转换成字典');
+                return;
+            }
+            data[key] = stringifyDictValues(value);
+            return;
         }
-        else if (typeof data[key] === 'object' && conf[key]) {
-            // 判断是数组还是对象
-            const array = conf[key].match(/(.+)\[\]/);
-            if (array) {
-                for (const itemKey of Object.keys(data[key])) {
-                    if (array[1] === 'string') {
-                        data[key][itemKey] = `${data[key][itemKey]}`;
+        // 数组
+        const array = target.match(/(.+)\[\]/);
+        if (array) {
+            const itemType = array[1];
+            if (!Array.isArray(value)) {
+                delete data[key];
+                warnDropField(type, key, value, `无法转换成 ${target}`);
+                return;
+            }
+            const items = [];
+            for (const item of value) {
+                if (itemType === 'string') {
+                    if (item === null || typeof item === 'undefined') {
+                        items.push('');
                     }
-                    else if (array[1] === 'number') {
-                        data[key][itemKey] = Number(data[key][itemKey]);
+                    else if (typeof item === 'object') {
+                        items.push(JSON.stringify(item));
                     }
                     else {
-                        formatResponse(array[1], data[key][itemKey]);
+                        items.push(`${item}`);
                     }
                 }
+                else if (itemType === 'number') {
+                    const num = parseNumber(item);
+                    if (typeof num === 'undefined'
+                        || (dropInt64ToNumber && Number.isInteger(num) && (num > 2147483647 || num < -2147483648))) {
+                        delete data[key];
+                        warnDropField(type, key, value, `${target} 中存在无法下发的元素`);
+                        return;
+                    }
+                    items.push(num);
+                }
+                else if (itemType === 'bool') {
+                    const bool = parseBool(item);
+                    if (typeof bool === 'undefined') {
+                        delete data[key];
+                        warnDropField(type, key, value, `${target} 中存在无法下发的元素`);
+                        return;
+                    }
+                    items.push(bool);
+                }
+                else if (ResType[itemType]) {
+                    if (typeof item !== 'object' || item === null) {
+                        delete data[key];
+                        warnDropField(type, key, value, `${target} 的声明是对象，实际不是`);
+                        return;
+                    }
+                    formatResponse(itemType, item);
+                    items.push(item);
+                }
+                else {
+                    // IAnyObject 这类没有 resType 声明的元素，C# 侧是 Dictionary<string, string>
+                    if (typeof item !== 'object' || item === null) {
+                        delete data[key];
+                        warnDropField(type, key, value, `${target} 的声明是对象，实际不是`);
+                        return;
+                    }
+                    items.push(stringifyDictValues(item));
+                }
             }
-            else {
-                formatResponse(conf[key], data[key]);
-            }
+            data[key] = items;
+            return;
         }
+        // 嵌套结构
+        if (ResType[target]) {
+            if (typeof value !== 'object') {
+                delete data[key];
+                warnDropField(type, key, value, `无法转换成 ${target}`);
+                return;
+            }
+            formatResponse(target, value);
+        }
+        // 其它无法判断的目标类型（如 string|arrayBuffer）保持原样
     });
     // 如果有动态参数则不处理
     if (conf.anyKeyWord) {

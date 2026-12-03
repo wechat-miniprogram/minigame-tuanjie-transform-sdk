@@ -9,466 +9,491 @@ let wxOnShareTimelineResolveConf;
 let wxOnGameLiveStateChangeResolveConf;
 const ClassLists = {};
 const ClassOnEventLists = {};
+const structuredClassAdapters = {
+    "WXRewardedVideoAd": {
+        "instanceAccessor": "WXGetAdObject",
+        "methods": [
+            "setMiniGameAutoIntelligenceInfo",
+            "setServerSideVerificationData"
+        ]
+    }
+};
 function getClassObject(className, id) {
-  if (!ClassLists[className]) {
-    ClassLists[className] = {};
-  }
-  const obj = ClassLists[className][id];
-  if (!obj) {
-    console.error(`${className} 不存在:`, id);
-  }
-  return obj;
+    if (!ClassLists[className]) {
+        ClassLists[className] = {};
+    }
+    const obj = ClassLists[className][id];
+    if (!obj) {
+        console.error(`${className} 不存在:`, id);
+    }
+    return obj;
 }
 ;
 
 // eslint-disable-next-line @typescript-eslint/naming-convention
 function WX_OneWayNoFunction(functionName, ...params) {
-  wx[functionName.replace(/^\w/, a => a.toLowerCase())](...params);
+    wx[functionName.replace(/^\w/, (a) => a.toLowerCase())](...params);
 }
 
 
-const onlyReadyResponse = [
-  'getSystemSetting',
-  'getAppAuthorizeSetting',
+const onlyReadResponse = [
+    'getSystemSetting',
+    'getAppAuthorizeSetting',
 ];
 
 const needParseJson = ['WXMiniReportManagerReport'];
 // eslint-disable-next-line @typescript-eslint/naming-convention
 function WX_SyncFunction(functionName, ...params) {
-  return wx[functionName.replace(/^\w/, a => a.toLowerCase())](...params);
+    return wx[functionName.replace(/^\w/, (a) => a.toLowerCase())](...params);
 }
 
 // eslint-disable-next-line @typescript-eslint/naming-convention
 function WX_ClassOneWayNoFunction(className, functionName, id, ...params) {
-  const obj = getClassObject(className, id);
-  if (!obj) {
-    return;
-  }
-  obj[functionName.replace(/^\w/, a => a.toLowerCase())](...params);
+    const obj = getClassObject(className, id);
+    if (!obj) {
+        return;
+    }
+    obj[functionName.replace(/^\w/, (a) => a.toLowerCase())](...params);
 }
-
 function classFormatAndSend(id, callbackId, callbackName, callbackType, resType, res) {
-  formatResponse(resType, res);
-  moduleHelper.send(callbackName, classGetMsg(id, callbackId, callbackType, res));
+    formatResponse(resType, res);
+    moduleHelper.send(callbackName, classGetMsg(id, callbackId, callbackType, res));
 }
 function classGetMsg(id, callbackId, resType, res) {
-  return JSON.stringify({
-    id, callbackId, type: resType, res: JSON.stringify(res) || '',
-  });
+    return JSON.stringify({
+        id, callbackId, type: resType, res: JSON.stringify(res) || '',
+    });
 }
+const onlyReadyResponse = [
+  'getSystemSetting',
+  'getAppAuthorizeSetting',
+];
 export default {
-  WX_OneWayFunction(functionName, successType, failType, completeType, conf, callbackId) {
-    const lowerFunctionName = functionName.replace(/^\w/, a => a.toLowerCase());
-    const config = formatJsonStr(conf);
-
-    if (lowerFunctionName === 'login') {
-      if (!config.timeout) {
-        delete config.timeout;
-      }
-    }
-    else if (lowerFunctionName === 'reportScene') {
-      if (WXGameKit.status && WXGameKit.status.setGameStage) {
-        WXGameKit.status.setGameStage(config.sceneId);
-      }
-    }
-    wx[lowerFunctionName]({
-      ...config,
-      success(res) {
-        formatResponse(successType, res);
-        
-        if (lowerFunctionName === 'getGameExptInfo') {
-          res.list = JSON.stringify(res.list);
+    WX_StructuredClassInvoke(className, methodName, id, conf) {
+        const adapter = structuredClassAdapters[className];
+        if (!adapter || !adapter.methods.includes(methodName)) {
+            throw new Error(`${className}.${methodName} 没有自动桥接配置`);
         }
-        moduleHelper.send(`${functionName}Callback`, JSON.stringify({
-          callbackId, type: 'success', res: JSON.stringify(res),
-        }));
-      },
-      fail(res) {
-        formatResponse(failType, res);
-        moduleHelper.send(`${functionName}Callback`, JSON.stringify({
-          callbackId, type: 'fail', res: JSON.stringify(res),
-        }));
-      },
-      complete(res) {
-        formatResponse(completeType, res);
-        moduleHelper.send(`${functionName}Callback`, JSON.stringify({
-          callbackId, type: 'complete', res: JSON.stringify(res),
-        }));
-      },
-    });
-  },
-  WX_OneWayNoFunction_v(functionName) {
-    WX_OneWayNoFunction(functionName);
-  },
-  WX_OneWayNoFunction_vs(functionName, param1) {
-    WX_OneWayNoFunction(functionName, param1);
-  },
-  WX_OneWayNoFunction_vt(functionName, param1) {
-    const formatParam1 = formatJsonStr(param1);
-    WX_OneWayNoFunction(functionName, formatParam1);
-  },
-  WX_OneWayNoFunction_vst(functionName, param1, param2) {
-    const formatParam2 = formatJsonStr(param2);
-    WX_OneWayNoFunction(functionName, param1, formatParam2);
-  },
-  WX_OneWayNoFunction_vsn(functionName, param1, param2) {
-    WX_OneWayNoFunction(functionName, param1, param2);
-  },
-  WX_OneWayNoFunction_vnns(functionName, param1, param2, param3) {
-    WX_OneWayNoFunction(functionName, param1, param2, param3);
-  },
-  WX_OnEventRegister(functionName, resType) {
-    if (!onEventLists[functionName]) {
-      onEventLists[functionName] = [];
-    }
-    const callback = (res) => {
-      formatResponse(resType, res);
-      const resStr = stringifyRes(res);
-      moduleHelper.send(`_${functionName}Callback`, resStr);
-    };
-    onEventLists[functionName].push(callback);
-    wx[functionName.replace(/^\w/, a => a.toLowerCase())](callback);
-  },
-  WX_OffEventRegister(functionName) {
-    (onEventLists[functionName] || []).forEach((v) => {
-      wx[functionName.replace(/^On/, 'off')](v);
-    });
-  },
-  WX_OnAddToFavorites() {
-    const callback = (res) => {
-      const resStr = stringifyRes(res);
-      moduleHelper.send('_OnAddToFavoritesCallback', resStr);
-      return wxOnAddToFavoritesResolveConf;
-    };
-    wx.onAddToFavorites(callback);
-  },
-  WX_OnAddToFavorites_Resolve(conf) {
-    try {
-      wxOnAddToFavoritesResolveConf = formatJsonStr(conf);
-      return;
-    }
-    catch (e) {
-    }
-    wxOnAddToFavoritesResolveConf = {};
-  },
-  WX_OffAddToFavorites() {
-    wx.offAddToFavorites();
-  },
-  WX_OnCopyUrl() {
-    const callback = (res) => {
-      const resStr = stringifyRes(res);
-      moduleHelper.send('_OnCopyUrlCallback', resStr);
-      return wxOnCopyUrlResolveConf;
-    };
-    wx.onCopyUrl(callback);
-  },
-  WX_OnCopyUrl_Resolve(conf) {
-    try {
-      wxOnCopyUrlResolveConf = formatJsonStr(conf);
-      return;
-    }
-    catch (e) {
-    }
-    wxOnCopyUrlResolveConf = {};
-  },
-  WX_OffCopyUrl() {
-    wx.offCopyUrl();
-  },
-  WX_OnHandoff() {
-    const callback = (res) => {
-      const resStr = stringifyRes(res);
-      moduleHelper.send('_OnHandoffCallback', resStr);
-      return wxOnHandoffResolveConf;
-    };
-    wx.onHandoff(callback);
-  },
-  WX_OnHandoff_Resolve(conf) {
-    try {
-      wxOnHandoffResolveConf = formatJsonStr(conf);
-      return;
-    }
-    catch (e) {
-    }
-    wxOnHandoffResolveConf = {};
-  },
-  WX_OffHandoff() {
-    wx.offHandoff();
-  },
-  WX_OnShareTimeline() {
-    const callback = (res) => {
-      const resStr = stringifyRes(res);
-      moduleHelper.send('_OnShareTimelineCallback', resStr);
-      return wxOnShareTimelineResolveConf;
-    };
-    wx.onShareTimeline(callback);
-  },
-  WX_OnShareTimeline_Resolve(conf) {
-    try {
-      wxOnShareTimelineResolveConf = formatJsonStr(conf);
-      return;
-    }
-    catch (e) {
-    }
-    wxOnShareTimelineResolveConf = {};
-  },
-  WX_OffShareTimeline() {
-    wx.offShareTimeline();
-  },
-  WX_OnGameLiveStateChange() {
-    const callback = (res) => {
-      formatResponse('OnGameLiveStateChangeCallbackResult', res);
-      const resStr = stringifyRes(res);
-      moduleHelper.send('_OnGameLiveStateChangeCallback', resStr);
-      return wxOnGameLiveStateChangeResolveConf;
-    };
-    wx.onGameLiveStateChange(callback);
-  },
-  WX_OnGameLiveStateChange_Resolve(conf) {
-    try {
-      wxOnGameLiveStateChangeResolveConf = formatJsonStr(conf);
-      return;
-    }
-    catch (e) {
-    }
-    wxOnGameLiveStateChangeResolveConf = {};
-  },
-  WX_OffGameLiveStateChange() {
-    wx.offGameLiveStateChange();
-  },
-  WX_SyncFunction_bs(functionName, param1) {
-    const res = WX_SyncFunction(functionName, param1);
-    return res;
-  },
-  WX_SyncFunction_t(functionName, returnType) {
-    const res = WX_SyncFunction(functionName);
-    if (onlyReadyResponse.includes(functionName.replace(/^\w/, a => a.toLowerCase()))) {
-      formatResponse(returnType, JSON.parse(JSON.stringify(res)));
-      return JSON.stringify(res);
-    }
-    formatResponse(returnType, res);
-    return JSON.stringify(res);
-  },
-  WX_SyncFunction_tt(functionName, returnType, param1) {
-    const res = WX_SyncFunction(functionName, formatJsonStr(param1));
-    formatResponse(returnType, res);
-    return JSON.stringify(res);
-  },
-  WX_SyncFunction_b(functionName) {
-    const res = WX_SyncFunction(functionName);
-    return res;
-  },
-  WX_SyncFunction_bsnn(functionName, param1, param2, param3) {
-    const res = WX_SyncFunction(functionName, param1, param2, param3);
-    return res;
-  },
-  WX_SyncFunction_bt(functionName, param1) {
-    const res = WX_SyncFunction(functionName, formatJsonStr(param1));
-    return res;
-  },
-  WX_SyncFunction_nt(functionName, param1) {
-    const res = WX_SyncFunction(functionName, formatJsonStr(param1));
-    return res;
-  },
-  WX_SyncFunction_ss(functionName, param1) {
-    const res = WX_SyncFunction(functionName, param1);
-    return res;
-  },
-  WX_SyncFunction_tnn(functionName, returnType, param1, param2) {
-    const res = WX_SyncFunction(functionName, param1, param2);
-    formatResponse(returnType, res);
-    return JSON.stringify(res);
-  },
-  WX_SyncFunction_tnnt(functionName, returnType, param1, param2, param3) {
-    const res = WX_SyncFunction(functionName, param1, param2, param3);
-    formatResponse(returnType, res);
-    return JSON.stringify(res);
-  },
-  
-  
-  WX_ClassConstructor(functionName, returnType, successType, failType, completeType, conf) {
-    const config = formatJsonStr(conf);
-    const callbackId = uid();
-    const obj = wx[functionName.replace(/^\w/, a => a.toLowerCase())]({
-      ...config,
-      success(res) {
-        formatResponse(successType, res);
-        moduleHelper.send(`${functionName}Callback`, JSON.stringify({
-          callbackId, type: 'success', res: JSON.stringify(res),
-        }));
-      },
-      fail(res) {
-        formatResponse(failType, res);
-        moduleHelper.send(`${functionName}Callback`, JSON.stringify({
-          callbackId, type: 'fail', res: JSON.stringify(res),
-        }));
-      },
-      complete(res) {
-        formatResponse(completeType, res);
-        moduleHelper.send(`${functionName}Callback`, JSON.stringify({
-          callbackId, type: 'complete', res: JSON.stringify(res),
-        }));
-      },
-    });
-    if (!ClassLists[returnType]) {
-      ClassLists[returnType] = {};
-    }
-    ClassLists[returnType][callbackId] = obj;
-    return callbackId;
-  },
-  
-  
-  WX_ClassOneWayFunction(className, functionName, id, successType, failType, completeType, conf, callbackId, usePromise = false) {
-
-    const obj = getClassObject(className, id);
-    if (!obj) {
-      return;
-    }
-    const lowerFunctionName = functionName.replace(/^\w/, a => a.toLowerCase());
-    const config = formatJsonStr(conf);
-
-    if (usePromise) {
-      obj[lowerFunctionName]({
-        ...config,
-      }).then((res) => {
-        classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'success', successType, res);
-      })
-        .catch((res) => {
-          classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'fail', failType, res);
-        })
-        .finally((res) => {
-          classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'complete', completeType, res);
+        const getInstance = window.WXWASMSDK[adapter.instanceAccessor];
+        const instance = typeof getInstance === 'function' ? getInstance(id) : undefined;
+        if (!instance) {
+            throw new Error(`${className} 实例不存在: ${id}`);
+        }
+        if (typeof instance[methodName] !== 'function') {
+            throw new Error(`${className}.${methodName} 当前基础库不支持`);
+        }
+        const args = JSON.parse(conf).map((arg) => (arg !== null && typeof arg === 'object' && !Array.isArray(arg)
+            ? formatJsonStr(JSON.stringify(arg)) : arg));
+        instance[methodName](...args);
+    },
+    WX_OneWayFunction(functionName, successType, failType, completeType, conf, callbackId) {
+        const lowerFunctionName = functionName.replace(/^\w/, (a) => a.toLowerCase());
+        const config = formatJsonStr(conf);
+        
+        if (lowerFunctionName === 'login') {
+            if (!config.timeout) {
+                delete config.timeout;
+            }
+        }
+        else if (lowerFunctionName === 'reportScene') {
+            if (GameGlobal.manager && GameGlobal.manager.setGameStage) {
+                GameGlobal.manager.setGameStage(config.sceneId);
+            }
+        }
+        wx[lowerFunctionName]({
+            ...config,
+            success(res) {
+                formatResponse(successType, res);
+                
+                if (lowerFunctionName === 'getGameExptInfo') {
+                    res.list = JSON.stringify(res.list);
+                }
+                moduleHelper.send(`${functionName}Callback`, JSON.stringify({
+                    callbackId, type: 'success', res: JSON.stringify(res),
+                }));
+            },
+            fail(res) {
+                formatResponse(failType, res);
+                moduleHelper.send(`${functionName}Callback`, JSON.stringify({
+                    callbackId, type: 'fail', res: JSON.stringify(res),
+                }));
+            },
+            complete(res) {
+                formatResponse(completeType, res);
+                moduleHelper.send(`${functionName}Callback`, JSON.stringify({
+                    callbackId, type: 'complete', res: JSON.stringify(res),
+                }));
+            },
         });
-    }
-    else {
-      obj[lowerFunctionName]({
-        ...config,
-        success(res) {
-          classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'success', successType, res);
-        },
-        fail(res) {
-          classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'fail', failType, res);
-        },
-        complete(res) {
-          classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'complete', completeType, res);
-        },
-      });
-    }
-  },
-  WX_ClassFunction(functionName, returnType, option) {
-    const obj = wx[functionName.replace(/^\w/, a => a.toLowerCase())](formatJsonStr(option));
-    const id = uid();
-    if (!ClassLists[returnType]) {
-      ClassLists[returnType] = {};
-    }
-    ClassLists[returnType][id] = obj;
-    return id;
-  },
-  WX_ClassSetProperty(className, id, key, value) {
-    const obj = getClassObject(className, id);
-    if (!obj) {
-      return;
-    }
-    if (/^\s*(\{.*\}|\[.*\])\s*$/.test(value)) {
-      try {
-        const jsonValue = JSON.parse(value);
-        Object.assign(obj[key], jsonValue);
-      }
-      catch (e) {
-        obj[key] = value;
-      }
-    }
-    else {
-      obj[key] = value;
-    }
-  },
-  WX_ClassOnEventFunction(className, functionName, returnType, id, eventName) {
-    const obj = getClassObject(className, id);
-    if (!obj) {
-      return;
-    }
-    if (!ClassOnEventLists[className + functionName]) {
-      ClassOnEventLists[className + functionName] = {};
-    }
-    const callback = (res) => {
-      if (returnType !== 'string') {
+    },
+    WX_OneWayNoFunction_v(functionName) {
+        WX_OneWayNoFunction(functionName);
+    },
+    WX_OneWayNoFunction_vs(functionName, param1) {
+        WX_OneWayNoFunction(functionName, param1);
+    },
+    WX_OneWayNoFunction_vt(functionName, param1) {
+        const formatParam1 = formatJsonStr(param1);
+        WX_OneWayNoFunction(functionName, formatParam1);
+    },
+    WX_OneWayNoFunction_vst(functionName, param1, param2) {
+        const formatParam2 = formatJsonStr(param2);
+        WX_OneWayNoFunction(functionName, param1, formatParam2);
+    },
+    WX_OneWayNoFunction_vsn(functionName, param1, param2) {
+        WX_OneWayNoFunction(functionName, param1, param2);
+    },
+    WX_OneWayNoFunction_vnns(functionName, param1, param2, param3) {
+        WX_OneWayNoFunction(functionName, param1, param2, param3);
+    },
+    WX_OnEventRegister(functionName, resType) {
+        if (!onEventLists[functionName]) {
+            onEventLists[functionName] = [];
+        }
+        const callback = (res) => {
+            formatResponse(resType, res);
+            const resStr = stringifyRes(res);
+            moduleHelper.send(`_${functionName}Callback`, resStr);
+        };
+        onEventLists[functionName].push(callback);
+        wx[functionName.replace(/^\w/, (a) => a.toLowerCase())](callback);
+    },
+    WX_OffEventRegister(functionName) {
+        (onEventLists[functionName] || []).forEach((v) => {
+            wx[functionName.replace(/^On/, 'off')](v);
+        });
+    },
+    WX_OnAddToFavorites() {
+        const callback = (res) => {
+            const resStr = stringifyRes(res);
+            moduleHelper.send('_OnAddToFavoritesCallback', resStr);
+            return wxOnAddToFavoritesResolveConf;
+        };
+        wx.onAddToFavorites(callback);
+    },
+    WX_OnAddToFavorites_Resolve(conf) {
+        try {
+            wxOnAddToFavoritesResolveConf = formatJsonStr(conf);
+            return;
+        }
+        catch (e) {
+        }
+        wxOnAddToFavoritesResolveConf = {};
+    },
+    WX_OffAddToFavorites() {
+        wx.offAddToFavorites();
+    },
+    WX_OnCopyUrl() {
+        const callback = (res) => {
+            const resStr = stringifyRes(res);
+            moduleHelper.send('_OnCopyUrlCallback', resStr);
+            return wxOnCopyUrlResolveConf;
+        };
+        wx.onCopyUrl(callback);
+    },
+    WX_OnCopyUrl_Resolve(conf) {
+        try {
+            wxOnCopyUrlResolveConf = formatJsonStr(conf);
+            return;
+        }
+        catch (e) {
+        }
+        wxOnCopyUrlResolveConf = {};
+    },
+    WX_OffCopyUrl() {
+        wx.offCopyUrl();
+    },
+    WX_OnHandoff() {
+        const callback = (res) => {
+            const resStr = stringifyRes(res);
+            moduleHelper.send('_OnHandoffCallback', resStr);
+            return wxOnHandoffResolveConf;
+        };
+        wx.onHandoff(callback);
+    },
+    WX_OnHandoff_Resolve(conf) {
+        try {
+            wxOnHandoffResolveConf = formatJsonStr(conf);
+            return;
+        }
+        catch (e) {
+        }
+        wxOnHandoffResolveConf = {};
+    },
+    WX_OffHandoff() {
+        wx.offHandoff();
+    },
+    WX_OnShareTimeline() {
+        const callback = (res) => {
+            const resStr = stringifyRes(res);
+            moduleHelper.send('_OnShareTimelineCallback', resStr);
+            return wxOnShareTimelineResolveConf;
+        };
+        wx.onShareTimeline(callback);
+    },
+    WX_OnShareTimeline_Resolve(conf) {
+        try {
+            wxOnShareTimelineResolveConf = formatJsonStr(conf);
+            return;
+        }
+        catch (e) {
+        }
+        wxOnShareTimelineResolveConf = {};
+    },
+    WX_OffShareTimeline() {
+        wx.offShareTimeline();
+    },
+    WX_OnGameLiveStateChange() {
+        const callback = (res) => {
+            formatResponse('OnGameLiveStateChangeCallbackResult', res);
+            const resStr = stringifyRes(res);
+            moduleHelper.send('_OnGameLiveStateChangeCallback', resStr);
+            return wxOnGameLiveStateChangeResolveConf;
+        };
+        wx.onGameLiveStateChange(callback);
+    },
+    WX_OnGameLiveStateChange_Resolve(conf) {
+        try {
+            wxOnGameLiveStateChangeResolveConf = formatJsonStr(conf);
+            return;
+        }
+        catch (e) {
+        }
+        wxOnGameLiveStateChangeResolveConf = {};
+    },
+    WX_OffGameLiveStateChange() {
+        wx.offGameLiveStateChange();
+    },
+    WX_SyncFunction_bs(functionName, param1) {
+        const res = WX_SyncFunction(functionName, param1);
+        return res;
+    },
+    WX_SyncFunction_t(functionName, returnType) {
+        const res = WX_SyncFunction(functionName);
+        if (onlyReadResponse.includes(functionName.replace(/^\w/, (a) => a.toLowerCase()))) {
+            formatResponse(returnType, JSON.parse(JSON.stringify(res)));
+            return JSON.stringify(res);
+        }
         formatResponse(returnType, res);
-      }
-      if (!eventName) {
+        return JSON.stringify(res);
+    },
+    WX_SyncFunction_tt(functionName, returnType, param1) {
+        const res = WX_SyncFunction(functionName, formatJsonStr(param1));
+        formatResponse(returnType, res);
+        return JSON.stringify(res);
+    },
+    WX_SyncFunction_b(functionName) {
+        const res = WX_SyncFunction(functionName);
+        return res;
+    },
+    WX_SyncFunction_bsnn(functionName, param1, param2, param3) {
+        const res = WX_SyncFunction(functionName, param1, param2, param3);
+        return res;
+    },
+    WX_SyncFunction_bt(functionName, param1) {
+        const res = WX_SyncFunction(functionName, formatJsonStr(param1));
+        return res;
+    },
+    WX_SyncFunction_nt(functionName, param1) {
+        const res = WX_SyncFunction(functionName, formatJsonStr(param1));
+        return res;
+    },
+    WX_SyncFunction_ss(functionName, param1) {
+        const res = WX_SyncFunction(functionName, param1);
+        return res;
+    },
+    WX_SyncFunction_tnn(functionName, returnType, param1, param2) {
+        const res = WX_SyncFunction(functionName, param1, param2);
+        formatResponse(returnType, res);
+        return JSON.stringify(res);
+    },
+    WX_SyncFunction_tnnt(functionName, returnType, param1, param2, param3) {
+        const res = WX_SyncFunction(functionName, param1, param2, param3);
+        formatResponse(returnType, res);
+        return JSON.stringify(res);
+    },
+    WX_ClassConstructor(functionName, returnType, successType, failType, completeType, conf) {
+        const config = formatJsonStr(conf);
+        const callbackId = uid();
+        const obj = wx[functionName.replace(/^\w/, (a) => a.toLowerCase())]({
+            ...config,
+            success(res) {
+                formatResponse(successType, res);
+                moduleHelper.send(`${functionName}Callback`, JSON.stringify({
+                    callbackId, type: 'success', res: JSON.stringify(res),
+                }));
+            },
+            fail(res) {
+                formatResponse(failType, res);
+                moduleHelper.send(`${functionName}Callback`, JSON.stringify({
+                    callbackId, type: 'fail', res: JSON.stringify(res),
+                }));
+            },
+            complete(res) {
+                formatResponse(completeType, res);
+                moduleHelper.send(`${functionName}Callback`, JSON.stringify({
+                    callbackId, type: 'complete', res: JSON.stringify(res),
+                }));
+            },
+        });
+        if (!ClassLists[returnType]) {
+            ClassLists[returnType] = {};
+        }
+        ClassLists[returnType][callbackId] = obj;
+        return callbackId;
+    },
+    WX_ClassFunction(functionName, returnType, option) {
+        const obj = wx[functionName.replace(/^\w/, (a) => a.toLowerCase())](formatJsonStr(option));
+        const id = uid();
+        if (!ClassLists[returnType]) {
+            ClassLists[returnType] = {};
+        }
+        ClassLists[returnType][id] = obj;
+        return id;
+    },
+    WX_ClassSetProperty(className, id, key, value) {
+        const obj = getClassObject(className, id);
+        if (!obj) {
+            return;
+        }
+        if (/^\s*(\{.*\}|\[.*\])\s*$/.test(value)) {
+            try {
+                const jsonValue = JSON.parse(value);
+                Object.assign(obj[key], jsonValue);
+            }
+            catch (e) {
+                obj[key] = value;
+            }
+        }
+        else {
+            obj[key] = value;
+        }
+    },
+    WX_ClassOnEventFunction(className, functionName, returnType, id, eventName) {
+        const obj = getClassObject(className, id);
+        if (!obj) {
+            return;
+        }
+        if (!ClassOnEventLists[className + functionName]) {
+            ClassOnEventLists[className + functionName] = {};
+        }
+        const callback = (res) => {
+            if (returnType !== 'string') {
+                formatResponse(returnType, res);
+            }
+            if (!eventName) {
+                // eslint-disable-next-line no-param-reassign
+                eventName = '';
+            }
+            const resStr = JSON.stringify({
+                callbackId: id + eventName,
+                res: JSON.stringify(res),
+            });
+            moduleHelper.send(`_${className}${functionName}Callback`, resStr);
+        };
+        if (!ClassOnEventLists[className + functionName][id + eventName]) {
+            ClassOnEventLists[className + functionName][id + eventName] = [];
+        }
+        ClassOnEventLists[className + functionName][id + eventName].push(callback);
+        // WXVideoDecoder OnEvent 不规范 特殊处理
+        // update: 2025.9.27: 严重怀疑之前 WXPageManager 压根没有跑通过事件监听，跑到下面去了
+        if (className === 'WXVideoDecoder' || className === 'WXPageManager') {
+            obj[functionName.replace(/^\w/, (a) => a.toLowerCase())](eventName, callback);
+        }
+        else {
+            obj[functionName.replace(/^\w/, (a) => a.toLowerCase())](callback);
+        }
+    },
+    WX_ClassOffEventFunction(className, functionName, id, eventName) {
+        const obj = getClassObject(className, id);
+        if (!obj) {
+            return;
+        }
+        if (!eventName) {
+            // eslint-disable-next-line no-param-reassign
+            eventName = '';
+        }
         // eslint-disable-next-line no-param-reassign
-        eventName = '';
-      }
-      const resStr = JSON.stringify({
-        callbackId: id + eventName,
-        res: JSON.stringify(res),
-      });
-      moduleHelper.send(`_${className}${functionName}Callback`, resStr);
-    };
-    if (!ClassOnEventLists[className + functionName][id + eventName]) {
-      ClassOnEventLists[className + functionName][id + eventName] = [];
-    }
-    ClassOnEventLists[className + functionName][id + eventName].push(callback);
-    // WXVideoDecoder OnEvent 不规范 特殊处理
-    // WXPageManager 同样使用 (eventName, callback) 的两参回调形式，老版由“2025.9.27”排查发现并修复
-    if (className === 'WXVideoDecoder' || className === 'WXPageManager') {
-      obj[functionName.replace(/^\w/, a => a.toLowerCase())](eventName, callback);
-    }
-    else {
-      obj[functionName.replace(/^\w/, a => a.toLowerCase())](callback);
-    }
-  },
-  WX_ClassOffEventFunction(className, functionName, id, eventName) {
-    const obj = getClassObject(className, id);
-    if (!obj) {
-      return;
-    }
-    if (!eventName) {
-      // eslint-disable-next-line no-param-reassign
-      eventName = '';
-    }
-    // eslint-disable-next-line no-param-reassign
-    functionName = functionName.replace(/Off/, 'On');
-    if (!ClassOnEventLists[className + functionName][id + eventName]) {
-      return;
-    }
-    ClassOnEventLists[className + functionName][id + eventName].forEach((v) => {
+        functionName = functionName.replace(/Off/, 'On');
+        if (!ClassOnEventLists[className + functionName][id + eventName]) {
+            return;
+        }
+        ClassOnEventLists[className + functionName][id + eventName].forEach((v) => {
+            
+            
+            if (className === 'WXVideoDecoder' || className === 'WXPageManager') {
+                obj[functionName.replace(/^\w/, (a) => a.toLowerCase())](eventName, v);
+            }
+            else {
+                obj[functionName.replace(/^\w/, (a) => a.toLowerCase())](v);
+            }
+        });
+        delete ClassOnEventLists[className + functionName][id + eventName];
+    },
+    WX_ClassOneWayNoFunction_v(className, functionName, id) {
+        WX_ClassOneWayNoFunction(className, functionName, id);
+    },
+    WX_ClassOneWayNoFunction_vs(className, functionName, id, param1) {
+        if (needParseJson.includes(className + functionName)) {
+            // eslint-disable-next-line no-param-reassign
+            param1 = JSON.parse(param1);
+        }
+        WX_ClassOneWayNoFunction(className, functionName, id, param1);
+    },
+    WX_ClassOneWayNoFunction_t(className, functionName, returnType, id) {
+        const obj = getClassObject(className, id);
+        if (!obj) {
+            return JSON.stringify(formatResponse(returnType));
+        }
+        const res = obj[functionName.replace(/^\w/, (a) => a.toLowerCase())]();
+        return JSON.stringify(formatResponse(returnType, res, id));
+    },
+    WX_ClassOneWayNoFunction_vt(className, functionName, id, param1) {
+        const formatParam1 = formatJsonStr(param1);
+        WX_ClassOneWayNoFunction(className, functionName, id, formatParam1);
+    },
+    WX_ClassOneWayNoFunction_vn(className, functionName, id, param1) {
+        WX_ClassOneWayNoFunction(className, functionName, id, param1);
+    },
+    WX_ClassOneWayFunction(className, functionName, id, successType, failType, completeType, conf, callbackId, usePromise = false) {
+        
+        const obj = getClassObject(className, id);
+        if (!obj) {
+            return;
+        }
+        const lowerFunctionName = functionName.replace(/^\w/, (a) => a.toLowerCase());
+        const config = formatJsonStr(conf);
+        
+        if (usePromise) {
+            obj[lowerFunctionName]({
+                ...config,
+            }).then((res) => {
+                classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'success', successType, res);
+            })
+                .catch((res) => {
+                classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'fail', failType, res);
+            })
+                .finally((res) => {
+                classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'complete', completeType, res);
+            });
+        }
+        else {
+            obj[lowerFunctionName]({
+                ...config,
+                success(res) {
+                    classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'success', successType, res);
+                },
+                fail(res) {
+                    classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'fail', failType, res);
+                },
+                complete(res) {
+                    classFormatAndSend(id, callbackId, `_${className}${functionName}Callback`, 'complete', completeType, res);
+                },
+            });
+        }
+    },
 
-      
-      if (className === 'WXVideoDecoder' || className === 'WXPageManager') {
-        obj[functionName.replace(/^\w/, (a) => a.toLowerCase())](eventName, v);
-      }
-      else {
-        obj[functionName.replace(/^\w/, (a) => a.toLowerCase())](v);
-      }
-    });
-    delete ClassOnEventLists[className + functionName][id + eventName];
-  },
-  WX_ClassOneWayNoFunction_v(className, functionName, id) {
-    WX_ClassOneWayNoFunction(className, functionName, id);
-  },
-  WX_ClassOneWayNoFunction_vs(className, functionName, id, param1) {
-    
-    if (needParseJson.includes(className + functionName)) {
-      // eslint-disable-next-line no-param-reassign
-      param1 = JSON.parse(param1);
-    }
-    WX_ClassOneWayNoFunction(className, functionName, id, param1);
-  },
-  WX_ClassOneWayNoFunction_t(className, functionName, returnType, id) {
-    const obj = getClassObject(className, id);
-    if (!obj) {
-      return JSON.stringify(formatResponse(returnType));
-    }
-    const res = obj[functionName.replace(/^\w/, a => a.toLowerCase())]();
-    return JSON.stringify(formatResponse(returnType, res, id));
-  },
-  WX_ClassOneWayNoFunction_vt(className, functionName, id, param1) {
-    const formatParam1 = formatJsonStr(param1);
-    WX_ClassOneWayNoFunction(className, functionName, id, formatParam1);
-  },
-  WX_ClassOneWayNoFunction_vn(className, functionName, id, param1) {
-    WX_ClassOneWayNoFunction(className, functionName, id, param1);
-  },
-  WX_ExitMiniProgram(conf, callbackId) {
+WX_ExitMiniProgram(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.exitMiniProgram({
       ...conf,
@@ -492,7 +517,7 @@ export default {
       },
     });
   },
-  WX_Login(conf, callbackId) {
+WX_Login(conf, callbackId) {
     conf = formatJsonStr(conf);
     if (!conf.timeout) {
       delete conf.timeout;
@@ -519,7 +544,7 @@ export default {
       },
     });
   },
-  WX_OnAudioInterruptionEnd() {
+WX_OnAudioInterruptionEnd() {
     this.OnAudioInterruptionEndList = this.OnAudioInterruptionEndList || [];
     const callback = (res) => {
       formatResponse('GeneralCallbackResult', res);
@@ -529,7 +554,7 @@ export default {
     this.OnAudioInterruptionEndList.push(callback);
     wx.onAudioInterruptionEnd(callback);
   },
-  WX_OnHide() {
+WX_OnHide() {
     this.OnHideList = this.OnHideList || [];
     const callback = (res) => {
       formatResponse('GeneralCallbackResult', res);
@@ -539,7 +564,7 @@ export default {
     this.OnHideList.push(callback);
     wx.onHide(callback);
   },
-  WX_OnShow() {
+WX_OnShow() {
     this.OnShowList = this.OnShowList || [];
     const callback = (res) => {
       formatResponse('OnShowListenerResult', res);
@@ -549,7 +574,7 @@ export default {
     this.OnShowList.push(callback);
     wx.onShow(callback);
   },
-  WX_OnNetworkStatusChange() {
+WX_OnNetworkStatusChange() {
     this.OnNetworkStatusChangeList = this.OnNetworkStatusChangeList || [];
     const callback = (res) => {
       formatResponse('OnNetworkStatusChangeListenerResult', res);
@@ -559,7 +584,7 @@ export default {
     this.OnNetworkStatusChangeList.push(callback);
     wx.onNetworkStatusChange(callback);
   },
-  WX_OnWindowResize() {
+WX_OnWindowResize() {
     this.OnWindowResizeList = this.OnWindowResizeList || [];
     const callback = (res) => {
       formatResponse('OnWindowResizeListenerResult', res);
@@ -569,7 +594,7 @@ export default {
     this.OnWindowResizeList.push(callback);
     wx.onWindowResize(callback);
   },
-  WX_ShowShareMenu(conf, callbackId) {
+WX_ShowShareMenu(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.showShareMenu({
       ...conf,
@@ -593,19 +618,19 @@ export default {
       },
     });
   },
-  WX_GetEnterOptionsSync() {
+WX_GetEnterOptionsSync() {
     const res = wx.getEnterOptionsSync();
     formatResponse('EnterOptionsGame', res);
     return JSON.stringify(res);
   },
-  WX_SetMessageToFriendQuery(option) {
+WX_SetMessageToFriendQuery(option) {
     const res = wx.setMessageToFriendQuery(formatJsonStr(option));
     return res;
   },
-  WX_ShareAppMessage(option) {
+WX_ShareAppMessage(option) {
     wx.shareAppMessage(formatJsonStr(option));
   },
-  WX_ShowShareImageMenu(conf, callbackId) {
+WX_ShowShareImageMenu(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.showShareImageMenu({
       ...conf,
@@ -629,7 +654,7 @@ export default {
       },
     });
   },
-  WX_AddCard(conf, callbackId) {
+WX_AddCard(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.addCard({
       ...conf,
@@ -653,7 +678,7 @@ export default {
       },
     });
   },
-  WX_AuthPrivateMessage(conf, callbackId) {
+WX_AuthPrivateMessage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.authPrivateMessage({
       ...conf,
@@ -677,7 +702,7 @@ export default {
       },
     });
   },
-  WX_Authorize(conf, callbackId) {
+WX_Authorize(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.authorize({
       ...conf,
@@ -701,7 +726,7 @@ export default {
       },
     });
   },
-  WX_CheckIsAddedToMyMiniProgram(conf, callbackId) {
+WX_CheckIsAddedToMyMiniProgram(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.checkIsAddedToMyMiniProgram({
       ...conf,
@@ -725,7 +750,7 @@ export default {
       },
     });
   },
-  WX_CheckSession(conf, callbackId) {
+WX_CheckSession(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.checkSession({
       ...conf,
@@ -749,7 +774,7 @@ export default {
       },
     });
   },
-  WX_ChooseImage(conf, callbackId) {
+WX_ChooseImage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.chooseImage({
       ...conf,
@@ -773,7 +798,7 @@ export default {
       },
     });
   },
-  WX_ChooseMedia(conf, callbackId) {
+WX_ChooseMedia(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.chooseMedia({
       ...conf,
@@ -797,7 +822,7 @@ export default {
       },
     });
   },
-  WX_ChooseMessageFile(conf, callbackId) {
+WX_ChooseMessageFile(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.chooseMessageFile({
       ...conf,
@@ -821,7 +846,7 @@ export default {
       },
     });
   },
-  WX_CloseBLEConnection(conf, callbackId) {
+WX_CloseBLEConnection(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.closeBLEConnection({
       ...conf,
@@ -845,7 +870,7 @@ export default {
       },
     });
   },
-  WX_CloseBluetoothAdapter(conf, callbackId) {
+WX_CloseBluetoothAdapter(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.closeBluetoothAdapter({
       ...conf,
@@ -869,7 +894,7 @@ export default {
       },
     });
   },
-  WX_CloseSocket(conf, callbackId) {
+WX_CloseSocket(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.closeSocket({
       ...conf,
@@ -893,7 +918,7 @@ export default {
       },
     });
   },
-  WX_CreateBLEConnection(conf, callbackId) {
+WX_CreateBLEConnection(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.createBLEConnection({
       ...conf,
@@ -917,7 +942,7 @@ export default {
       },
     });
   },
-  WX_CreateBLEPeripheralServer(conf, callbackId) {
+WX_CreateBLEPeripheralServer(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.createBLEPeripheralServer({
       ...conf,
@@ -941,7 +966,7 @@ export default {
       },
     });
   },
-  WX_ExitVoIPChat(conf, callbackId) {
+WX_ExitVoIPChat(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.exitVoIPChat({
       ...conf,
@@ -965,7 +990,7 @@ export default {
       },
     });
   },
-  WX_FaceDetect(conf, callbackId) {
+WX_FaceDetect(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.faceDetect({
       ...conf,
@@ -989,7 +1014,7 @@ export default {
       },
     });
   },
-  WX_GetAvailableAudioSources(conf, callbackId) {
+WX_GetAvailableAudioSources(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getAvailableAudioSources({
       ...conf,
@@ -1013,7 +1038,7 @@ export default {
       },
     });
   },
-  WX_GetBLEDeviceCharacteristics(conf, callbackId) {
+WX_GetBLEDeviceCharacteristics(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getBLEDeviceCharacteristics({
       ...conf,
@@ -1037,7 +1062,7 @@ export default {
       },
     });
   },
-  WX_GetBLEDeviceRSSI(conf, callbackId) {
+WX_GetBLEDeviceRSSI(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getBLEDeviceRSSI({
       ...conf,
@@ -1061,7 +1086,7 @@ export default {
       },
     });
   },
-  WX_GetBLEDeviceServices(conf, callbackId) {
+WX_GetBLEDeviceServices(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getBLEDeviceServices({
       ...conf,
@@ -1085,7 +1110,7 @@ export default {
       },
     });
   },
-  WX_GetBLEMTU(conf, callbackId) {
+WX_GetBLEMTU(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getBLEMTU({
       ...conf,
@@ -1109,7 +1134,7 @@ export default {
       },
     });
   },
-  WX_GetBatteryInfo(conf, callbackId) {
+WX_GetBatteryInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getBatteryInfo({
       ...conf,
@@ -1133,7 +1158,7 @@ export default {
       },
     });
   },
-  WX_GetBeacons(conf, callbackId) {
+WX_GetBeacons(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getBeacons({
       ...conf,
@@ -1157,7 +1182,7 @@ export default {
       },
     });
   },
-  WX_GetBluetoothAdapterState(conf, callbackId) {
+WX_GetBluetoothAdapterState(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getBluetoothAdapterState({
       ...conf,
@@ -1181,7 +1206,7 @@ export default {
       },
     });
   },
-  WX_GetBluetoothDevices(conf, callbackId) {
+WX_GetBluetoothDevices(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getBluetoothDevices({
       ...conf,
@@ -1205,7 +1230,7 @@ export default {
       },
     });
   },
-  WX_GetChannelsLiveInfo(conf, callbackId) {
+WX_GetChannelsLiveInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getChannelsLiveInfo({
       ...conf,
@@ -1229,7 +1254,7 @@ export default {
       },
     });
   },
-  WX_GetChannelsLiveNoticeInfo(conf, callbackId) {
+WX_GetChannelsLiveNoticeInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getChannelsLiveNoticeInfo({
       ...conf,
@@ -1253,7 +1278,7 @@ export default {
       },
     });
   },
-  WX_GetClipboardData(conf, callbackId) {
+WX_GetClipboardData(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getClipboardData({
       ...conf,
@@ -1277,7 +1302,7 @@ export default {
       },
     });
   },
-  WX_GetConnectedBluetoothDevices(conf, callbackId) {
+WX_GetConnectedBluetoothDevices(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getConnectedBluetoothDevices({
       ...conf,
@@ -1301,7 +1326,7 @@ export default {
       },
     });
   },
-  WX_GetExtConfig(conf, callbackId) {
+WX_GetExtConfig(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getExtConfig({
       ...conf,
@@ -1325,7 +1350,7 @@ export default {
       },
     });
   },
-  WX_GetFuzzyLocation(conf, callbackId) {
+WX_GetFuzzyLocation(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getFuzzyLocation({
       ...conf,
@@ -1349,7 +1374,7 @@ export default {
       },
     });
   },
-  WX_GetGroupEnterInfo(conf, callbackId) {
+WX_GetGroupEnterInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getGroupEnterInfo({
       ...conf,
@@ -1373,7 +1398,7 @@ export default {
       },
     });
   },
-  WX_GetLocalIPAddress(conf, callbackId) {
+WX_GetLocalIPAddress(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getLocalIPAddress({
       ...conf,
@@ -1397,7 +1422,7 @@ export default {
       },
     });
   },
-  WX_GetLocation(conf, callbackId) {
+WX_GetLocation(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getLocation({
       ...conf,
@@ -1421,7 +1446,7 @@ export default {
       },
     });
   },
-  WX_GetNetworkType(conf, callbackId) {
+WX_GetNetworkType(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getNetworkType({
       ...conf,
@@ -1445,7 +1470,7 @@ export default {
       },
     });
   },
-  WX_GetScreenBrightness(conf, callbackId) {
+WX_GetScreenBrightness(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getScreenBrightness({
       ...conf,
@@ -1469,7 +1494,7 @@ export default {
       },
     });
   },
-  WX_GetSetting(conf, callbackId) {
+WX_GetSetting(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getSetting({
       ...conf,
@@ -1493,7 +1518,7 @@ export default {
       },
     });
   },
-  WX_GetShareInfo(conf, callbackId) {
+WX_GetShareInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getShareInfo({
       ...conf,
@@ -1517,7 +1542,7 @@ export default {
       },
     });
   },
-  WX_GetStorageInfo(conf, callbackId) {
+WX_GetStorageInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getStorageInfo({
       ...conf,
@@ -1541,7 +1566,7 @@ export default {
       },
     });
   },
-  WX_GetSystemInfo(conf, callbackId) {
+WX_GetSystemInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getSystemInfo({
       ...conf,
@@ -1565,7 +1590,7 @@ export default {
       },
     });
   },
-  WX_GetSystemInfoAsync(conf, callbackId) {
+WX_GetSystemInfoAsync(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getSystemInfoAsync({
       ...conf,
@@ -1589,7 +1614,7 @@ export default {
       },
     });
   },
-  WX_GetUserInfo(conf, callbackId) {
+WX_GetUserInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getUserInfo({
       ...conf,
@@ -1613,7 +1638,7 @@ export default {
       },
     });
   },
-  WX_GetUserInteractiveStorage(conf, callbackId) {
+WX_GetUserInteractiveStorage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getUserInteractiveStorage({
       ...conf,
@@ -1637,7 +1662,7 @@ export default {
       },
     });
   },
-  WX_GetWeRunData(conf, callbackId) {
+WX_GetWeRunData(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getWeRunData({
       ...conf,
@@ -1661,7 +1686,7 @@ export default {
       },
     });
   },
-  WX_HideKeyboard(conf, callbackId) {
+WX_HideKeyboard(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.hideKeyboard({
       ...conf,
@@ -1685,7 +1710,7 @@ export default {
       },
     });
   },
-  WX_HideLoading(conf, callbackId) {
+WX_HideLoading(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.hideLoading({
       ...conf,
@@ -1709,7 +1734,7 @@ export default {
       },
     });
   },
-  WX_HideShareMenu(conf, callbackId) {
+WX_HideShareMenu(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.hideShareMenu({
       ...conf,
@@ -1733,7 +1758,7 @@ export default {
       },
     });
   },
-  WX_HideToast(conf, callbackId) {
+WX_HideToast(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.hideToast({
       ...conf,
@@ -1757,7 +1782,7 @@ export default {
       },
     });
   },
-  WX_InitFaceDetect(conf, callbackId) {
+WX_InitFaceDetect(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.initFaceDetect({
       ...conf,
@@ -1781,7 +1806,7 @@ export default {
       },
     });
   },
-  WX_IsBluetoothDevicePaired(conf, callbackId) {
+WX_IsBluetoothDevicePaired(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.isBluetoothDevicePaired({
       ...conf,
@@ -1805,7 +1830,7 @@ export default {
       },
     });
   },
-  WX_JoinVoIPChat(conf, callbackId) {
+WX_JoinVoIPChat(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.joinVoIPChat({
       ...conf,
@@ -1829,7 +1854,7 @@ export default {
       },
     });
   },
-  WX_MakeBluetoothPair(conf, callbackId) {
+WX_MakeBluetoothPair(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.makeBluetoothPair({
       ...conf,
@@ -1853,7 +1878,7 @@ export default {
       },
     });
   },
-  WX_NavigateToMiniProgram(conf, callbackId) {
+WX_NavigateToMiniProgram(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.navigateToMiniProgram({
       ...conf,
@@ -1877,7 +1902,7 @@ export default {
       },
     });
   },
-  WX_NotifyBLECharacteristicValueChange(conf, callbackId) {
+WX_NotifyBLECharacteristicValueChange(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.notifyBLECharacteristicValueChange({
       ...conf,
@@ -1901,7 +1926,7 @@ export default {
       },
     });
   },
-  WX_OpenAppAuthorizeSetting(conf, callbackId) {
+WX_OpenAppAuthorizeSetting(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openAppAuthorizeSetting({
       ...conf,
@@ -1925,7 +1950,7 @@ export default {
       },
     });
   },
-  WX_OpenBluetoothAdapter(conf, callbackId) {
+WX_OpenBluetoothAdapter(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openBluetoothAdapter({
       ...conf,
@@ -1949,7 +1974,7 @@ export default {
       },
     });
   },
-  WX_OpenCard(conf, callbackId) {
+WX_OpenCard(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openCard({
       ...conf,
@@ -1973,7 +1998,7 @@ export default {
       },
     });
   },
-  WX_OpenChannelsActivity(conf, callbackId) {
+WX_OpenChannelsActivity(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openChannelsActivity({
       ...conf,
@@ -1997,7 +2022,7 @@ export default {
       },
     });
   },
-  WX_OpenChannelsEvent(conf, callbackId) {
+WX_OpenChannelsEvent(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openChannelsEvent({
       ...conf,
@@ -2021,7 +2046,7 @@ export default {
       },
     });
   },
-  WX_OpenChannelsLive(conf, callbackId) {
+WX_OpenChannelsLive(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openChannelsLive({
       ...conf,
@@ -2045,7 +2070,7 @@ export default {
       },
     });
   },
-  WX_OpenChannelsUserProfile(conf, callbackId) {
+WX_OpenChannelsUserProfile(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openChannelsUserProfile({
       ...conf,
@@ -2069,7 +2094,7 @@ export default {
       },
     });
   },
-  WX_OpenCustomerServiceConversation(conf, callbackId) {
+WX_OpenCustomerServiceConversation(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openCustomerServiceConversation({
       ...conf,
@@ -2093,7 +2118,7 @@ export default {
       },
     });
   },
-  WX_OpenSetting(conf, callbackId) {
+WX_OpenSetting(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openSetting({
       ...conf,
@@ -2117,7 +2142,7 @@ export default {
       },
     });
   },
-  WX_OpenSystemBluetoothSetting(conf, callbackId) {
+WX_OpenSystemBluetoothSetting(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openSystemBluetoothSetting({
       ...conf,
@@ -2141,7 +2166,7 @@ export default {
       },
     });
   },
-  WX_PreviewImage(conf, callbackId) {
+WX_PreviewImage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.previewImage({
       ...conf,
@@ -2165,7 +2190,7 @@ export default {
       },
     });
   },
-  WX_PreviewMedia(conf, callbackId) {
+WX_PreviewMedia(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.previewMedia({
       ...conf,
@@ -2189,7 +2214,7 @@ export default {
       },
     });
   },
-  WX_ReadBLECharacteristicValue(conf, callbackId) {
+WX_ReadBLECharacteristicValue(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.readBLECharacteristicValue({
       ...conf,
@@ -2213,7 +2238,7 @@ export default {
       },
     });
   },
-  WX_RemoveStorage(conf, callbackId) {
+WX_RemoveStorage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.removeStorage({
       ...conf,
@@ -2237,7 +2262,7 @@ export default {
       },
     });
   },
-  WX_RemoveUserCloudStorage(conf, callbackId) {
+WX_RemoveUserCloudStorage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.removeUserCloudStorage({
       ...conf,
@@ -2261,7 +2286,7 @@ export default {
       },
     });
   },
-  WX_RequestMidasFriendPayment(conf, callbackId) {
+WX_RequestMidasFriendPayment(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.requestMidasFriendPayment({
       ...conf,
@@ -2285,7 +2310,7 @@ export default {
       },
     });
   },
-  WX_RequestMidasPayment(conf, callbackId) {
+WX_RequestMidasPayment(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.requestMidasPayment({
       ...conf,
@@ -2309,7 +2334,7 @@ export default {
       },
     });
   },
-  WX_RequestSubscribeMessage(conf, callbackId) {
+WX_RequestSubscribeMessage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.requestSubscribeMessage({
       ...conf,
@@ -2333,7 +2358,7 @@ export default {
       },
     });
   },
-  WX_RequestSubscribeSystemMessage(conf, callbackId) {
+WX_RequestSubscribeSystemMessage(conf, callbackId) {
     conf = formatJsonStr(conf);
     if (conf.msgTypeList && typeof conf.msgTypeList === 'string') {
       try {
@@ -2364,7 +2389,7 @@ export default {
       },
     });
   },
-  WX_RestartMiniProgram(conf, callbackId) {
+WX_RestartMiniProgram(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.restartMiniProgram({
       ...conf,
@@ -2388,7 +2413,7 @@ export default {
       },
     });
   },
-  WX_SaveFileToDisk(conf, callbackId) {
+WX_SaveFileToDisk(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.saveFileToDisk({
       ...conf,
@@ -2412,7 +2437,7 @@ export default {
       },
     });
   },
-  WX_SaveImageToPhotosAlbum(conf, callbackId) {
+WX_SaveImageToPhotosAlbum(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.saveImageToPhotosAlbum({
       ...conf,
@@ -2436,7 +2461,7 @@ export default {
       },
     });
   },
-  WX_ScanCode(conf, callbackId) {
+WX_ScanCode(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.scanCode({
       ...conf,
@@ -2460,7 +2485,7 @@ export default {
       },
     });
   },
-  WX_SendSocketMessage(conf, callbackId) {
+WX_SendSocketMessage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.sendSocketMessage({
       ...conf,
@@ -2484,7 +2509,7 @@ export default {
       },
     });
   },
-  WX_SetBLEMTU(conf, callbackId) {
+WX_SetBLEMTU(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setBLEMTU({
       ...conf,
@@ -2508,7 +2533,7 @@ export default {
       },
     });
   },
-  WX_SetClipboardData(conf, callbackId) {
+WX_SetClipboardData(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setClipboardData({
       ...conf,
@@ -2532,7 +2557,7 @@ export default {
       },
     });
   },
-  WX_SetDeviceOrientation(conf, callbackId) {
+WX_SetDeviceOrientation(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setDeviceOrientation({
       ...conf,
@@ -2556,7 +2581,7 @@ export default {
       },
     });
   },
-  WX_SetEnableDebug(conf, callbackId) {
+WX_SetEnableDebug(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setEnableDebug({
       ...conf,
@@ -2580,7 +2605,7 @@ export default {
       },
     });
   },
-  WX_SetInnerAudioOption(conf, callbackId) {
+WX_SetInnerAudioOption(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setInnerAudioOption({
       ...conf,
@@ -2604,7 +2629,7 @@ export default {
       },
     });
   },
-  WX_SetKeepScreenOn(conf, callbackId) {
+WX_SetKeepScreenOn(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setKeepScreenOn({
       ...conf,
@@ -2628,7 +2653,7 @@ export default {
       },
     });
   },
-  WX_SetMenuStyle(conf, callbackId) {
+WX_SetMenuStyle(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setMenuStyle({
       ...conf,
@@ -2652,7 +2677,7 @@ export default {
       },
     });
   },
-  WX_SetScreenBrightness(conf, callbackId) {
+WX_SetScreenBrightness(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setScreenBrightness({
       ...conf,
@@ -2676,7 +2701,7 @@ export default {
       },
     });
   },
-  WX_SetStatusBarStyle(conf, callbackId) {
+WX_SetStatusBarStyle(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setStatusBarStyle({
       ...conf,
@@ -2700,7 +2725,7 @@ export default {
       },
     });
   },
-  WX_SetUserCloudStorage(conf, callbackId) {
+WX_SetUserCloudStorage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.setUserCloudStorage({
       ...conf,
@@ -2724,7 +2749,7 @@ export default {
       },
     });
   },
-  WX_ShowActionSheet(conf, callbackId) {
+WX_ShowActionSheet(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.showActionSheet({
       ...conf,
@@ -2748,7 +2773,7 @@ export default {
       },
     });
   },
-  WX_ShowKeyboard(conf, callbackId) {
+WX_ShowKeyboard(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.showKeyboard({
       ...conf,
@@ -2772,7 +2797,7 @@ export default {
       },
     });
   },
-  WX_ShowLoading(conf, callbackId) {
+WX_ShowLoading(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.showLoading({
       ...conf,
@@ -2796,7 +2821,7 @@ export default {
       },
     });
   },
-  WX_ShowModal(conf, callbackId) {
+WX_ShowModal(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.showModal({
       ...conf,
@@ -2820,7 +2845,7 @@ export default {
       },
     });
   },
-  WX_ShowToast(conf, callbackId) {
+WX_ShowToast(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.showToast({
       ...conf,
@@ -2844,7 +2869,7 @@ export default {
       },
     });
   },
-  WX_StartAccelerometer(conf, callbackId) {
+WX_StartAccelerometer(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.startAccelerometer({
       ...conf,
@@ -2868,7 +2893,7 @@ export default {
       },
     });
   },
-  WX_StartBeaconDiscovery(conf, callbackId) {
+WX_StartBeaconDiscovery(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.startBeaconDiscovery({
       ...conf,
@@ -2892,7 +2917,7 @@ export default {
       },
     });
   },
-  WX_StartBluetoothDevicesDiscovery(conf, callbackId) {
+WX_StartBluetoothDevicesDiscovery(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.startBluetoothDevicesDiscovery({
       ...conf,
@@ -2916,7 +2941,7 @@ export default {
       },
     });
   },
-  WX_StartCompass(conf, callbackId) {
+WX_StartCompass(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.startCompass({
       ...conf,
@@ -2940,7 +2965,7 @@ export default {
       },
     });
   },
-  WX_StartDeviceMotionListening(conf, callbackId) {
+WX_StartDeviceMotionListening(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.startDeviceMotionListening({
       ...conf,
@@ -2964,7 +2989,7 @@ export default {
       },
     });
   },
-  WX_StartGyroscope(conf, callbackId) {
+WX_StartGyroscope(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.startGyroscope({
       ...conf,
@@ -2988,7 +3013,7 @@ export default {
       },
     });
   },
-  WX_StopAccelerometer(conf, callbackId) {
+WX_StopAccelerometer(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.stopAccelerometer({
       ...conf,
@@ -3012,7 +3037,7 @@ export default {
       },
     });
   },
-  WX_StopBeaconDiscovery(conf, callbackId) {
+WX_StopBeaconDiscovery(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.stopBeaconDiscovery({
       ...conf,
@@ -3036,7 +3061,7 @@ export default {
       },
     });
   },
-  WX_StopBluetoothDevicesDiscovery(conf, callbackId) {
+WX_StopBluetoothDevicesDiscovery(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.stopBluetoothDevicesDiscovery({
       ...conf,
@@ -3060,7 +3085,7 @@ export default {
       },
     });
   },
-  WX_StopCompass(conf, callbackId) {
+WX_StopCompass(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.stopCompass({
       ...conf,
@@ -3084,7 +3109,7 @@ export default {
       },
     });
   },
-  WX_StopDeviceMotionListening(conf, callbackId) {
+WX_StopDeviceMotionListening(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.stopDeviceMotionListening({
       ...conf,
@@ -3108,7 +3133,7 @@ export default {
       },
     });
   },
-  WX_StopFaceDetect(conf, callbackId) {
+WX_StopFaceDetect(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.stopFaceDetect({
       ...conf,
@@ -3132,7 +3157,7 @@ export default {
       },
     });
   },
-  WX_StopGyroscope(conf, callbackId) {
+WX_StopGyroscope(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.stopGyroscope({
       ...conf,
@@ -3156,7 +3181,7 @@ export default {
       },
     });
   },
-  WX_UpdateKeyboard(conf, callbackId) {
+WX_UpdateKeyboard(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.updateKeyboard({
       ...conf,
@@ -3180,7 +3205,7 @@ export default {
       },
     });
   },
-  WX_UpdateShareMenu(conf, callbackId) {
+WX_UpdateShareMenu(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.updateShareMenu({
       ...conf,
@@ -3204,7 +3229,7 @@ export default {
       },
     });
   },
-  WX_UpdateVoIPChatMuteConfig(conf, callbackId) {
+WX_UpdateVoIPChatMuteConfig(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.updateVoIPChatMuteConfig({
       ...conf,
@@ -3228,7 +3253,7 @@ export default {
       },
     });
   },
-  WX_UpdateWeChatApp(conf, callbackId) {
+WX_UpdateWeChatApp(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.updateWeChatApp({
       ...conf,
@@ -3252,7 +3277,7 @@ export default {
       },
     });
   },
-  WX_VibrateLong(conf, callbackId) {
+WX_VibrateLong(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.vibrateLong({
       ...conf,
@@ -3276,7 +3301,7 @@ export default {
       },
     });
   },
-  WX_VibrateShort(conf, callbackId) {
+WX_VibrateShort(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.vibrateShort({
       ...conf,
@@ -3300,7 +3325,7 @@ export default {
       },
     });
   },
-  WX_WriteBLECharacteristicValue(conf, callbackId) {
+WX_WriteBLECharacteristicValue(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.writeBLECharacteristicValue({
       ...conf,
@@ -3324,7 +3349,7 @@ export default {
       },
     });
   },
-  WX_StartGameLive(conf, callbackId) {
+WX_StartGameLive(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.startGameLive({
       ...conf,
@@ -3348,7 +3373,7 @@ export default {
       },
     });
   },
-  WX_CheckGameLiveEnabled(conf, callbackId) {
+WX_CheckGameLiveEnabled(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.checkGameLiveEnabled({
       ...conf,
@@ -3372,7 +3397,7 @@ export default {
       },
     });
   },
-  WX_GetUserCurrentGameliveInfo(conf, callbackId) {
+WX_GetUserCurrentGameliveInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getUserCurrentGameliveInfo({
       ...conf,
@@ -3396,7 +3421,7 @@ export default {
       },
     });
   },
-  WX_GetUserRecentGameLiveInfo(conf, callbackId) {
+WX_GetUserRecentGameLiveInfo(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getUserRecentGameLiveInfo({
       ...conf,
@@ -3420,7 +3445,7 @@ export default {
       },
     });
   },
-  WX_GetUserGameLiveDetails(conf, callbackId) {
+WX_GetUserGameLiveDetails(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getUserGameLiveDetails({
       ...conf,
@@ -3444,7 +3469,7 @@ export default {
       },
     });
   },
-  WX_OpenChannelsLiveCollection(conf, callbackId) {
+WX_OpenChannelsLiveCollection(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openChannelsLiveCollection({
       ...conf,
@@ -3468,7 +3493,7 @@ export default {
       },
     });
   },
-  WX_OpenPage(conf, callbackId) {
+WX_OpenPage(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.openPage({
       ...conf,
@@ -3492,7 +3517,7 @@ export default {
       },
     });
   },
-  WX_GetGameClubData(conf, callbackId) {
+WX_GetGameClubData(conf, callbackId) {
     conf = formatJsonStr(conf);
     wx.getGameClubData({
       ...conf,
@@ -3516,51 +3541,49 @@ export default {
       },
     });
   },
-
-  WX_OperateGameRecorderVideo(option) {
+WX_OperateGameRecorderVideo(option) {
     wx.operateGameRecorderVideo(formatJsonStr(option));
   },
-  WX_RemoveStorageSync(key) {
+WX_RemoveStorageSync(key) {
     wx.removeStorageSync(key);
   },
-  WX_ReportEvent(eventId, data) {
+WX_ReportEvent(eventId, data) {
     wx.reportEvent(eventId, formatJsonStr(data));
   },
-  WX_ReportMonitor(name, value) {
+WX_ReportMonitor(name, value) {
     wx.reportMonitor(name, value);
   },
-  WX_ReportPerformance(id, value, dimensions) {
+WX_ReportPerformance(id, value, dimensions) {
     wx.reportPerformance(id, value, dimensions);
   },
-  WX_ReportScene(option) {
+WX_ReportScene(option) {
     wx.reportScene(formatJsonStr(option));
   },
-  WX_ReportUserBehaviorBranchAnalytics(option) {
+WX_ReportUserBehaviorBranchAnalytics(option) {
     wx.reportUserBehaviorBranchAnalytics(formatJsonStr(option));
   },
-  WX_ReserveChannelsLive(option) {
+WX_ReserveChannelsLive(option) {
     wx.reserveChannelsLive(formatJsonStr(option));
   },
-  WX_RevokeBufferURL(url) {
+WX_RevokeBufferURL(url) {
     wx.revokeBufferURL(url);
   },
-  WX_SetPreferredFramesPerSecond(fps) {
+WX_SetPreferredFramesPerSecond(fps) {
     wx.setPreferredFramesPerSecond(fps);
   },
-  WX_SetStorageSync(key, data) {
+WX_SetStorageSync(key, data) {
     wx.setStorageSync(key, formatJsonStr(data));
   },
-  WX_TriggerGC() {
+WX_TriggerGC() {
     wx.triggerGC();
   },
-  WX_StopDownloadTexture() {
+WX_StopDownloadTexture() {
     wx.stopDownloadTexture();
   },
-  WX_StarDownloadTexture() {
+WX_StarDownloadTexture() {
     wx.starDownloadTexture();
   },
-
-  WX_OnAccelerometerChange() {
+WX_OnAccelerometerChange() {
     this.OnAccelerometerChangeList = this.OnAccelerometerChangeList || [];
     const callback = (res) => {
       formatResponse('OnAccelerometerChangeListenerResult', res);
@@ -3570,12 +3593,12 @@ export default {
     this.OnAccelerometerChangeList.push(callback);
     wx.onAccelerometerChange(callback);
   },
-  WX_OffAccelerometerChange() {
+WX_OffAccelerometerChange() {
     (this.OnAccelerometerChangeList || []).forEach((v) => {
       wx.offAccelerometerChange(v);
     });
   },
-  WX_OnAudioInterruptionBegin() {
+WX_OnAudioInterruptionBegin() {
     this.OnAudioInterruptionBeginList = this.OnAudioInterruptionBeginList || [];
     const callback = (res) => {
       formatResponse('GeneralCallbackResult', res);
@@ -3585,17 +3608,17 @@ export default {
     this.OnAudioInterruptionBeginList.push(callback);
     wx.onAudioInterruptionBegin(callback);
   },
-  WX_OffAudioInterruptionBegin() {
+WX_OffAudioInterruptionBegin() {
     (this.OnAudioInterruptionBeginList || []).forEach((v) => {
       wx.offAudioInterruptionBegin(v);
     });
   },
-  WX_OffAudioInterruptionEnd() {
+WX_OffAudioInterruptionEnd() {
     (this.OnAudioInterruptionEndList || []).forEach((v) => {
       wx.offAudioInterruptionEnd(v);
     });
   },
-  WX_OnBLECharacteristicValueChange() {
+WX_OnBLECharacteristicValueChange() {
     this.OnBLECharacteristicValueChangeList = this.OnBLECharacteristicValueChangeList || [];
     const callback = (res) => {
       formatResponse('OnBLECharacteristicValueChangeListenerResult', res);
@@ -3605,12 +3628,12 @@ export default {
     this.OnBLECharacteristicValueChangeList.push(callback);
     wx.onBLECharacteristicValueChange(callback);
   },
-  WX_OffBLECharacteristicValueChange() {
+WX_OffBLECharacteristicValueChange() {
     (this.OnBLECharacteristicValueChangeList || []).forEach((v) => {
       wx.offBLECharacteristicValueChange(v);
     });
   },
-  WX_OnBLEConnectionStateChange() {
+WX_OnBLEConnectionStateChange() {
     this.OnBLEConnectionStateChangeList = this.OnBLEConnectionStateChangeList || [];
     const callback = (res) => {
       formatResponse('OnBLEConnectionStateChangeListenerResult', res);
@@ -3620,12 +3643,12 @@ export default {
     this.OnBLEConnectionStateChangeList.push(callback);
     wx.onBLEConnectionStateChange(callback);
   },
-  WX_OffBLEConnectionStateChange() {
+WX_OffBLEConnectionStateChange() {
     (this.OnBLEConnectionStateChangeList || []).forEach((v) => {
       wx.offBLEConnectionStateChange(v);
     });
   },
-  WX_OnBLEMTUChange() {
+WX_OnBLEMTUChange() {
     this.OnBLEMTUChangeList = this.OnBLEMTUChangeList || [];
     const callback = (res) => {
       formatResponse('OnBLEMTUChangeListenerResult', res);
@@ -3635,12 +3658,12 @@ export default {
     this.OnBLEMTUChangeList.push(callback);
     wx.onBLEMTUChange(callback);
   },
-  WX_OffBLEMTUChange() {
+WX_OffBLEMTUChange() {
     (this.OnBLEMTUChangeList || []).forEach((v) => {
       wx.offBLEMTUChange(v);
     });
   },
-  WX_OnBLEPeripheralConnectionStateChanged() {
+WX_OnBLEPeripheralConnectionStateChanged() {
     this.OnBLEPeripheralConnectionStateChangedList = this.OnBLEPeripheralConnectionStateChangedList || [];
     const callback = (res) => {
       formatResponse('OnBLEPeripheralConnectionStateChangedListenerResult', res);
@@ -3650,12 +3673,12 @@ export default {
     this.OnBLEPeripheralConnectionStateChangedList.push(callback);
     wx.onBLEPeripheralConnectionStateChanged(callback);
   },
-  WX_OffBLEPeripheralConnectionStateChanged() {
+WX_OffBLEPeripheralConnectionStateChanged() {
     (this.OnBLEPeripheralConnectionStateChangedList || []).forEach((v) => {
       wx.offBLEPeripheralConnectionStateChanged(v);
     });
   },
-  WX_OnBeaconServiceChange() {
+WX_OnBeaconServiceChange() {
     this.OnBeaconServiceChangeList = this.OnBeaconServiceChangeList || [];
     const callback = (res) => {
       formatResponse('OnBeaconServiceChangeListenerResult', res);
@@ -3665,12 +3688,12 @@ export default {
     this.OnBeaconServiceChangeList.push(callback);
     wx.onBeaconServiceChange(callback);
   },
-  WX_OffBeaconServiceChange() {
+WX_OffBeaconServiceChange() {
     (this.OnBeaconServiceChangeList || []).forEach((v) => {
       wx.offBeaconServiceChange(v);
     });
   },
-  WX_OnBeaconUpdate() {
+WX_OnBeaconUpdate() {
     this.OnBeaconUpdateList = this.OnBeaconUpdateList || [];
     const callback = (res) => {
       formatResponse('OnBeaconUpdateListenerResult', res);
@@ -3680,12 +3703,12 @@ export default {
     this.OnBeaconUpdateList.push(callback);
     wx.onBeaconUpdate(callback);
   },
-  WX_OffBeaconUpdate() {
+WX_OffBeaconUpdate() {
     (this.OnBeaconUpdateList || []).forEach((v) => {
       wx.offBeaconUpdate(v);
     });
   },
-  WX_OnBluetoothAdapterStateChange() {
+WX_OnBluetoothAdapterStateChange() {
     this.OnBluetoothAdapterStateChangeList = this.OnBluetoothAdapterStateChangeList || [];
     const callback = (res) => {
       formatResponse('OnBluetoothAdapterStateChangeListenerResult', res);
@@ -3695,12 +3718,12 @@ export default {
     this.OnBluetoothAdapterStateChangeList.push(callback);
     wx.onBluetoothAdapterStateChange(callback);
   },
-  WX_OffBluetoothAdapterStateChange() {
+WX_OffBluetoothAdapterStateChange() {
     (this.OnBluetoothAdapterStateChangeList || []).forEach((v) => {
       wx.offBluetoothAdapterStateChange(v);
     });
   },
-  WX_OnBluetoothDeviceFound() {
+WX_OnBluetoothDeviceFound() {
     this.OnBluetoothDeviceFoundList = this.OnBluetoothDeviceFoundList || [];
     const callback = (res) => {
       formatResponse('OnBluetoothDeviceFoundListenerResult', res);
@@ -3710,12 +3733,12 @@ export default {
     this.OnBluetoothDeviceFoundList.push(callback);
     wx.onBluetoothDeviceFound(callback);
   },
-  WX_OffBluetoothDeviceFound() {
+WX_OffBluetoothDeviceFound() {
     (this.OnBluetoothDeviceFoundList || []).forEach((v) => {
       wx.offBluetoothDeviceFound(v);
     });
   },
-  WX_OnCompassChange() {
+WX_OnCompassChange() {
     this.OnCompassChangeList = this.OnCompassChangeList || [];
     const callback = (res) => {
       formatResponse('OnCompassChangeListenerResult', res);
@@ -3725,12 +3748,12 @@ export default {
     this.OnCompassChangeList.push(callback);
     wx.onCompassChange(callback);
   },
-  WX_OffCompassChange() {
+WX_OffCompassChange() {
     (this.OnCompassChangeList || []).forEach((v) => {
       wx.offCompassChange(v);
     });
   },
-  WX_OnDeviceMotionChange() {
+WX_OnDeviceMotionChange() {
     this.OnDeviceMotionChangeList = this.OnDeviceMotionChangeList || [];
     const callback = (res) => {
       formatResponse('OnDeviceMotionChangeListenerResult', res);
@@ -3740,12 +3763,12 @@ export default {
     this.OnDeviceMotionChangeList.push(callback);
     wx.onDeviceMotionChange(callback);
   },
-  WX_OffDeviceMotionChange() {
+WX_OffDeviceMotionChange() {
     (this.OnDeviceMotionChangeList || []).forEach((v) => {
       wx.offDeviceMotionChange(v);
     });
   },
-  WX_OnDeviceOrientationChange() {
+WX_OnDeviceOrientationChange() {
     this.OnDeviceOrientationChangeList = this.OnDeviceOrientationChangeList || [];
     const callback = (res) => {
       formatResponse('OnDeviceOrientationChangeListenerResult', res);
@@ -3755,12 +3778,12 @@ export default {
     this.OnDeviceOrientationChangeList.push(callback);
     wx.onDeviceOrientationChange(callback);
   },
-  WX_OffDeviceOrientationChange() {
+WX_OffDeviceOrientationChange() {
     (this.OnDeviceOrientationChangeList || []).forEach((v) => {
       wx.offDeviceOrientationChange(v);
     });
   },
-  WX_OnError() {
+WX_OnError() {
     this.OnErrorList = this.OnErrorList || [];
     const callback = (res) => {
       formatResponse('WxOnErrorCallbackResult', res);
@@ -3770,12 +3793,12 @@ export default {
     this.OnErrorList.push(callback);
     wx.onError(callback);
   },
-  WX_OffError() {
+WX_OffError() {
     (this.OnErrorList || []).forEach((v) => {
       wx.offError(v);
     });
   },
-  WX_OnGyroscopeChange() {
+WX_OnGyroscopeChange() {
     this.OnGyroscopeChangeList = this.OnGyroscopeChangeList || [];
     const callback = (res) => {
       formatResponse('OnGyroscopeChangeListenerResult', res);
@@ -3785,17 +3808,17 @@ export default {
     this.OnGyroscopeChangeList.push(callback);
     wx.onGyroscopeChange(callback);
   },
-  WX_OffGyroscopeChange() {
+WX_OffGyroscopeChange() {
     (this.OnGyroscopeChangeList || []).forEach((v) => {
       wx.offGyroscopeChange(v);
     });
   },
-  WX_OffHide() {
+WX_OffHide() {
     (this.OnHideList || []).forEach((v) => {
       wx.offHide(v);
     });
   },
-  WX_OnInteractiveStorageModified() {
+WX_OnInteractiveStorageModified() {
     this.OnInteractiveStorageModifiedList = this.OnInteractiveStorageModifiedList || [];
     const callback = (res) => {
       formatResponse('string', res);
@@ -3805,12 +3828,12 @@ export default {
     this.OnInteractiveStorageModifiedList.push(callback);
     wx.onInteractiveStorageModified(callback);
   },
-  WX_OffInteractiveStorageModified() {
+WX_OffInteractiveStorageModified() {
     (this.OnInteractiveStorageModifiedList || []).forEach((v) => {
       wx.offInteractiveStorageModified(v);
     });
   },
-  WX_OnKeyDown() {
+WX_OnKeyDown() {
     this.OnKeyDownList = this.OnKeyDownList || [];
     const callback = (res) => {
       formatResponse('OnKeyDownListenerResult', res);
@@ -3820,12 +3843,12 @@ export default {
     this.OnKeyDownList.push(callback);
     wx.onKeyDown(callback);
   },
-  WX_OffKeyDown() {
+WX_OffKeyDown() {
     (this.OnKeyDownList || []).forEach((v) => {
       wx.offKeyDown(v);
     });
   },
-  WX_OnKeyUp() {
+WX_OnKeyUp() {
     this.OnKeyUpList = this.OnKeyUpList || [];
     const callback = (res) => {
       formatResponse('OnKeyDownListenerResult', res);
@@ -3835,12 +3858,12 @@ export default {
     this.OnKeyUpList.push(callback);
     wx.onKeyUp(callback);
   },
-  WX_OffKeyUp() {
+WX_OffKeyUp() {
     (this.OnKeyUpList || []).forEach((v) => {
       wx.offKeyUp(v);
     });
   },
-  WX_OnKeyboardComplete() {
+WX_OnKeyboardComplete() {
     this.OnKeyboardCompleteList = this.OnKeyboardCompleteList || [];
     const callback = (res) => {
       formatResponse('OnKeyboardInputListenerResult', res);
@@ -3850,12 +3873,12 @@ export default {
     this.OnKeyboardCompleteList.push(callback);
     wx.onKeyboardComplete(callback);
   },
-  WX_OffKeyboardComplete() {
+WX_OffKeyboardComplete() {
     (this.OnKeyboardCompleteList || []).forEach((v) => {
       wx.offKeyboardComplete(v);
     });
   },
-  WX_OnKeyboardConfirm() {
+WX_OnKeyboardConfirm() {
     this.OnKeyboardConfirmList = this.OnKeyboardConfirmList || [];
     const callback = (res) => {
       formatResponse('OnKeyboardInputListenerResult', res);
@@ -3865,12 +3888,12 @@ export default {
     this.OnKeyboardConfirmList.push(callback);
     wx.onKeyboardConfirm(callback);
   },
-  WX_OffKeyboardConfirm() {
+WX_OffKeyboardConfirm() {
     (this.OnKeyboardConfirmList || []).forEach((v) => {
       wx.offKeyboardConfirm(v);
     });
   },
-  WX_OnKeyboardHeightChange() {
+WX_OnKeyboardHeightChange() {
     this.OnKeyboardHeightChangeList = this.OnKeyboardHeightChangeList || [];
     const callback = (res) => {
       formatResponse('OnKeyboardHeightChangeListenerResult', res);
@@ -3880,12 +3903,12 @@ export default {
     this.OnKeyboardHeightChangeList.push(callback);
     wx.onKeyboardHeightChange(callback);
   },
-  WX_OffKeyboardHeightChange() {
+WX_OffKeyboardHeightChange() {
     (this.OnKeyboardHeightChangeList || []).forEach((v) => {
       wx.offKeyboardHeightChange(v);
     });
   },
-  WX_OnKeyboardInput() {
+WX_OnKeyboardInput() {
     this.OnKeyboardInputList = this.OnKeyboardInputList || [];
     const callback = (res) => {
       formatResponse('OnKeyboardInputListenerResult', res);
@@ -3895,12 +3918,12 @@ export default {
     this.OnKeyboardInputList.push(callback);
     wx.onKeyboardInput(callback);
   },
-  WX_OffKeyboardInput() {
+WX_OffKeyboardInput() {
     (this.OnKeyboardInputList || []).forEach((v) => {
       wx.offKeyboardInput(v);
     });
   },
-  WX_OnMemoryWarning() {
+WX_OnMemoryWarning() {
     this.OnMemoryWarningList = this.OnMemoryWarningList || [];
     const callback = (res) => {
       formatResponse('OnMemoryWarningListenerResult', res);
@@ -3910,12 +3933,12 @@ export default {
     this.OnMemoryWarningList.push(callback);
     wx.onMemoryWarning(callback);
   },
-  WX_OffMemoryWarning() {
+WX_OffMemoryWarning() {
     (this.OnMemoryWarningList || []).forEach((v) => {
       wx.offMemoryWarning(v);
     });
   },
-  WX_OnMessage() {
+WX_OnMessage() {
     this.OnMessageList = this.OnMessageList || [];
     const callback = (res) => {
       formatResponse('string', res);
@@ -3925,17 +3948,17 @@ export default {
     this.OnMessageList.push(callback);
     wx.onMessage(callback);
   },
-  WX_OffMessage() {
+WX_OffMessage() {
     (this.OnMessageList || []).forEach((v) => {
       wx.offMessage(v);
     });
   },
-  WX_OffNetworkStatusChange() {
+WX_OffNetworkStatusChange() {
     (this.OnNetworkStatusChangeList || []).forEach((v) => {
       wx.offNetworkStatusChange(v);
     });
   },
-  WX_OnNetworkWeakChange() {
+WX_OnNetworkWeakChange() {
     this.OnNetworkWeakChangeList = this.OnNetworkWeakChangeList || [];
     const callback = (res) => {
       formatResponse('OnNetworkWeakChangeListenerResult', res);
@@ -3945,12 +3968,12 @@ export default {
     this.OnNetworkWeakChangeList.push(callback);
     wx.onNetworkWeakChange(callback);
   },
-  WX_OffNetworkWeakChange() {
+WX_OffNetworkWeakChange() {
     (this.OnNetworkWeakChangeList || []).forEach((v) => {
       wx.offNetworkWeakChange(v);
     });
   },
-  WX_OnShareMessageToFriend() {
+WX_OnShareMessageToFriend() {
     this.OnShareMessageToFriendList = this.OnShareMessageToFriendList || [];
     const callback = (res) => {
       formatResponse('OnShareMessageToFriendListenerResult', res);
@@ -3960,17 +3983,17 @@ export default {
     this.OnShareMessageToFriendList.push(callback);
     wx.onShareMessageToFriend(callback);
   },
-  WX_OffShareMessageToFriend() {
+WX_OffShareMessageToFriend() {
     (this.OnShareMessageToFriendList || []).forEach((v) => {
       wx.offShareMessageToFriend(v);
     });
   },
-  WX_OffShow() {
+WX_OffShow() {
     (this.OnShowList || []).forEach((v) => {
       wx.offShow(v);
     });
   },
-  WX_OnSocketClose() {
+WX_OnSocketClose() {
     this.OnSocketCloseList = this.OnSocketCloseList || [];
     const callback = (res) => {
       formatResponse('SocketTaskOnCloseListenerResult', res);
@@ -3980,12 +4003,12 @@ export default {
     this.OnSocketCloseList.push(callback);
     wx.onSocketClose(callback);
   },
-  WX_OffSocketClose() {
+WX_OffSocketClose() {
     (this.OnSocketCloseList || []).forEach((v) => {
       wx.offSocketClose(v);
     });
   },
-  WX_OnSocketError() {
+WX_OnSocketError() {
     this.OnSocketErrorList = this.OnSocketErrorList || [];
     const callback = (res) => {
       formatResponse('GeneralCallbackResult', res);
@@ -3995,12 +4018,12 @@ export default {
     this.OnSocketErrorList.push(callback);
     wx.onSocketError(callback);
   },
-  WX_OffSocketError() {
+WX_OffSocketError() {
     (this.OnSocketErrorList || []).forEach((v) => {
       wx.offSocketError(v);
     });
   },
-  WX_OnSocketMessage() {
+WX_OnSocketMessage() {
     this.OnSocketMessageList = this.OnSocketMessageList || [];
     const callback = (res) => {
       formatResponse('SocketTaskOnMessageListenerResult', res);
@@ -4010,12 +4033,12 @@ export default {
     this.OnSocketMessageList.push(callback);
     wx.onSocketMessage(callback);
   },
-  WX_OffSocketMessage() {
+WX_OffSocketMessage() {
     (this.OnSocketMessageList || []).forEach((v) => {
       wx.offSocketMessage(v);
     });
   },
-  WX_OnSocketOpen() {
+WX_OnSocketOpen() {
     this.OnSocketOpenList = this.OnSocketOpenList || [];
     const callback = (res) => {
       formatResponse('OnSocketOpenListenerResult', res);
@@ -4025,12 +4048,12 @@ export default {
     this.OnSocketOpenList.push(callback);
     wx.onSocketOpen(callback);
   },
-  WX_OffSocketOpen() {
+WX_OffSocketOpen() {
     (this.OnSocketOpenList || []).forEach((v) => {
       wx.offSocketOpen(v);
     });
   },
-  WX_OnTouchCancel() {
+WX_OnTouchCancel() {
     this.OnTouchCancelList = this.OnTouchCancelList || [];
     const callback = (res) => {
       const touches = res.touches.map(v => formatTouchEvent(v));
@@ -4044,12 +4067,12 @@ export default {
     this.OnTouchCancelList.push(callback);
     wx.onTouchCancel(callback);
   },
-  WX_OffTouchCancel() {
+WX_OffTouchCancel() {
     (this.OnTouchCancelList || []).forEach((v) => {
       wx.offTouchCancel(v);
     });
   },
-  WX_OnTouchEnd() {
+WX_OnTouchEnd() {
     this.OnTouchEndList = this.OnTouchEndList || [];
     const callback = (res) => {
       const touches = res.touches.map(v => formatTouchEvent(v));
@@ -4063,12 +4086,12 @@ export default {
     this.OnTouchEndList.push(callback);
     wx.onTouchEnd(callback);
   },
-  WX_OffTouchEnd() {
+WX_OffTouchEnd() {
     (this.OnTouchEndList || []).forEach((v) => {
       wx.offTouchEnd(v);
     });
   },
-  WX_OnTouchMove() {
+WX_OnTouchMove() {
     this.OnTouchMoveList = this.OnTouchMoveList || [];
     const callback = (res) => {
       const touches = res.touches.map(v => formatTouchEvent(v));
@@ -4082,12 +4105,12 @@ export default {
     this.OnTouchMoveList.push(callback);
     wx.onTouchMove(callback);
   },
-  WX_OffTouchMove() {
+WX_OffTouchMove() {
     (this.OnTouchMoveList || []).forEach((v) => {
       wx.offTouchMove(v);
     });
   },
-  WX_OnTouchStart() {
+WX_OnTouchStart() {
     this.OnTouchStartList = this.OnTouchStartList || [];
     const callback = (res) => {
       const touches = res.touches.map(v => formatTouchEvent(v));
@@ -4101,12 +4124,12 @@ export default {
     this.OnTouchStartList.push(callback);
     wx.onTouchStart(callback);
   },
-  WX_OffTouchStart() {
+WX_OffTouchStart() {
     (this.OnTouchStartList || []).forEach((v) => {
       wx.offTouchStart(v);
     });
   },
-  WX_OnUnhandledRejection() {
+WX_OnUnhandledRejection() {
     this.OnUnhandledRejectionList = this.OnUnhandledRejectionList || [];
     const callback = (res) => {
       formatResponse('OnUnhandledRejectionListenerResult', res);
@@ -4116,12 +4139,12 @@ export default {
     this.OnUnhandledRejectionList.push(callback);
     wx.onUnhandledRejection(callback);
   },
-  WX_OffUnhandledRejection() {
+WX_OffUnhandledRejection() {
     (this.OnUnhandledRejectionList || []).forEach((v) => {
       wx.offUnhandledRejection(v);
     });
   },
-  WX_OnUserCaptureScreen() {
+WX_OnUserCaptureScreen() {
     this.OnUserCaptureScreenList = this.OnUserCaptureScreenList || [];
     const callback = (res) => {
       formatResponse('GeneralCallbackResult', res);
@@ -4131,12 +4154,12 @@ export default {
     this.OnUserCaptureScreenList.push(callback);
     wx.onUserCaptureScreen(callback);
   },
-  WX_OffUserCaptureScreen() {
+WX_OffUserCaptureScreen() {
     (this.OnUserCaptureScreenList || []).forEach((v) => {
       wx.offUserCaptureScreen(v);
     });
   },
-  WX_OnVoIPChatInterrupted() {
+WX_OnVoIPChatInterrupted() {
     this.OnVoIPChatInterruptedList = this.OnVoIPChatInterruptedList || [];
     const callback = (res) => {
       formatResponse('OnVoIPChatInterruptedListenerResult', res);
@@ -4146,12 +4169,12 @@ export default {
     this.OnVoIPChatInterruptedList.push(callback);
     wx.onVoIPChatInterrupted(callback);
   },
-  WX_OffVoIPChatInterrupted() {
+WX_OffVoIPChatInterrupted() {
     (this.OnVoIPChatInterruptedList || []).forEach((v) => {
       wx.offVoIPChatInterrupted(v);
     });
   },
-  WX_OnVoIPChatMembersChanged() {
+WX_OnVoIPChatMembersChanged() {
     this.OnVoIPChatMembersChangedList = this.OnVoIPChatMembersChangedList || [];
     const callback = (res) => {
       formatResponse('OnVoIPChatMembersChangedListenerResult', res);
@@ -4161,12 +4184,12 @@ export default {
     this.OnVoIPChatMembersChangedList.push(callback);
     wx.onVoIPChatMembersChanged(callback);
   },
-  WX_OffVoIPChatMembersChanged() {
+WX_OffVoIPChatMembersChanged() {
     (this.OnVoIPChatMembersChangedList || []).forEach((v) => {
       wx.offVoIPChatMembersChanged(v);
     });
   },
-  WX_OnVoIPChatSpeakersChanged() {
+WX_OnVoIPChatSpeakersChanged() {
     this.OnVoIPChatSpeakersChangedList = this.OnVoIPChatSpeakersChangedList || [];
     const callback = (res) => {
       formatResponse('OnVoIPChatSpeakersChangedListenerResult', res);
@@ -4176,12 +4199,12 @@ export default {
     this.OnVoIPChatSpeakersChangedList.push(callback);
     wx.onVoIPChatSpeakersChanged(callback);
   },
-  WX_OffVoIPChatSpeakersChanged() {
+WX_OffVoIPChatSpeakersChanged() {
     (this.OnVoIPChatSpeakersChangedList || []).forEach((v) => {
       wx.offVoIPChatSpeakersChanged(v);
     });
   },
-  WX_OnVoIPChatStateChanged() {
+WX_OnVoIPChatStateChanged() {
     this.OnVoIPChatStateChangedList = this.OnVoIPChatStateChangedList || [];
     const callback = (res) => {
       formatResponse('OnVoIPChatStateChangedListenerResult', res);
@@ -4191,114 +4214,113 @@ export default {
     this.OnVoIPChatStateChangedList.push(callback);
     wx.onVoIPChatStateChanged(callback);
   },
-  WX_OffVoIPChatStateChanged() {
+WX_OffVoIPChatStateChanged() {
     (this.OnVoIPChatStateChangedList || []).forEach((v) => {
       wx.offVoIPChatStateChanged(v);
     });
   },
-  WX_OffWindowResize() {
+WX_OffWindowResize() {
     (this.OnWindowResizeList || []).forEach((v) => {
       wx.offWindowResize(v);
     });
   },
-  WX_SetHandoffQuery(query) {
+WX_SetHandoffQuery(query) {
     const res = wx.setHandoffQuery(formatJsonStr(query));
     return res;
   },
-  WX_GetAccountInfoSync() {
+WX_GetAccountInfoSync() {
     const res = wx.getAccountInfoSync();
     formatResponse('AccountInfo', res);
     return JSON.stringify(res);
   },
-  WX_GetAppAuthorizeSetting() {
+WX_GetAppAuthorizeSetting() {
     const res = wx.getAppAuthorizeSetting();
     formatResponse('AppAuthorizeSetting', res);
     return JSON.stringify(res);
   },
-  WX_GetAppBaseInfo() {
+WX_GetAppBaseInfo() {
     const res = wx.getAppBaseInfo();
     formatResponse('AppBaseInfo', res);
     return JSON.stringify(res);
   },
-  WX_GetBatteryInfoSync() {
+WX_GetBatteryInfoSync() {
     const res = wx.getBatteryInfoSync();
     formatResponse('GetBatteryInfoSyncResult', res);
     return JSON.stringify(res);
   },
-  WX_GetDeviceInfo() {
+WX_GetDeviceInfo() {
     const res = wx.getDeviceInfo();
     formatResponse('DeviceInfo', res);
     return JSON.stringify(res);
   },
-  WX_GetExptInfoSync(keys) {
+WX_GetExptInfoSync(keys) {
     const res = wx.getExptInfoSync(formatJsonStr(keys));
     formatResponse('IAnyObject', res);
     return JSON.stringify(res);
   },
-  WX_GetExtConfigSync() {
+WX_GetExtConfigSync() {
     const res = wx.getExtConfigSync();
     formatResponse('IAnyObject', res);
     return JSON.stringify(res);
   },
-  WX_GetLaunchOptionsSync() {
+WX_GetLaunchOptionsSync() {
     const res = wx.getLaunchOptionsSync();
     formatResponse('LaunchOptionsGame', res);
     return JSON.stringify(res);
   },
-  WX_GetMenuButtonBoundingClientRect() {
+WX_GetMenuButtonBoundingClientRect() {
     const res = wx.getMenuButtonBoundingClientRect();
     formatResponse('ClientRect', res);
     return JSON.stringify(res);
   },
-  WX_GetStorageInfoSync() {
+WX_GetStorageInfoSync() {
     const res = wx.getStorageInfoSync();
     formatResponse('GetStorageInfoSyncOption', res);
     return JSON.stringify(res);
   },
-  WX_GetSystemInfoSync() {
+WX_GetSystemInfoSync() {
     const res = wx.getSystemInfoSync();
     formatResponse('SystemInfo', res);
     return JSON.stringify(res);
   },
-  WX_GetSystemSetting() {
+WX_GetSystemSetting() {
     const res = wx.getSystemSetting();
     formatResponse('SystemSetting', res);
     return JSON.stringify(res);
   },
-  WX_GetWindowInfo() {
+WX_GetWindowInfo() {
     const res = wx.getWindowInfo();
     formatResponse('WindowInfo', res);
     return JSON.stringify(res);
   },
-  WX_CreateImageData() {
+WX_CreateImageData() {
     const res = wx.createImageData();
     formatResponse('ImageData', res);
     return JSON.stringify(res);
   },
-  WX_CreatePath2D() {
+WX_CreatePath2D() {
     const res = wx.createPath2D();
     formatResponse('Path2D', res);
     return JSON.stringify(res);
   },
-  WX_SetCursor(path, x, y) {
+WX_SetCursor(path, x, y) {
     const res = wx.setCursor(formatJsonStr(path), x, y);
     return res;
   },
-  WX_GetTextLineHeight(option) {
+WX_GetTextLineHeight(option) {
     const res = wx.getTextLineHeight(formatJsonStr(option));
     return res;
   },
-  WX_LoadFont(path) {
+WX_LoadFont(path) {
     const res = wx.loadFont(formatJsonStr(path));
     return res;
   },
-  WX_GetGameLiveState() {
+WX_GetGameLiveState() {
     const res = wx.getGameLiveState();
     formatResponse('GameLiveState', res);
     return JSON.stringify(res);
   },
-
-  WX_GetUpdateManager() {
+WX_GetUpdateManager() {
     const obj = wx.getUpdateManager();
     this.UpdateManagerList = this.UpdateManagerList || {};
     const list = this.UpdateManagerList;
@@ -4306,7 +4328,7 @@ export default {
     list[key] = obj;
     return key;
   },
-  WX_CreateVideoDecoder() {
+WX_CreateVideoDecoder() {
     const obj = wx.createVideoDecoder();
     this.VideoDecoderList = this.VideoDecoderList || {};
     const list = this.VideoDecoderList;
@@ -4314,14 +4336,13 @@ export default {
     list[key] = obj;
     return key;
   },
-
-  WX_UpdateManagerApplyUpdate(id) {
+WX_UpdateManagerApplyUpdate(id) {
     const obj = this.UpdateManagerList[id];
     if (obj) {
       obj.applyUpdate();
     }
   },
-  WX_UpdateManagerOnCheckForUpdate(id) {
+WX_UpdateManagerOnCheckForUpdate(id) {
     const obj = this.UpdateManagerList[id];
     obj.UpdateManagerOnCheckForUpdateList = obj.UpdateManagerOnCheckForUpdateList || [];
     const callback = (res) => {
@@ -4335,7 +4356,7 @@ export default {
     obj.UpdateManagerOnCheckForUpdateList.push(callback);
     obj.onCheckForUpdate(callback);
   },
-  WX_UpdateManagerOnUpdateFailed(id) {
+WX_UpdateManagerOnUpdateFailed(id) {
     const obj = this.UpdateManagerList[id];
     obj.UpdateManagerOnUpdateFailedList = obj.UpdateManagerOnUpdateFailedList || [];
     const callback = (res) => {
@@ -4349,7 +4370,7 @@ export default {
     obj.UpdateManagerOnUpdateFailedList.push(callback);
     obj.onUpdateFailed(callback);
   },
-  WX_UpdateManagerOnUpdateReady(id) {
+WX_UpdateManagerOnUpdateReady(id) {
     const obj = this.UpdateManagerList[id];
     obj.UpdateManagerOnUpdateReadyList = obj.UpdateManagerOnUpdateReadyList || [];
     const callback = (res) => {
@@ -4363,38 +4384,38 @@ export default {
     obj.UpdateManagerOnUpdateReadyList.push(callback);
     obj.onUpdateReady(callback);
   },
-  WX_VideoDecoderGetFrameData(id) {
+WX_VideoDecoderGetFrameData(id) {
     const obj = this.VideoDecoderList[id];
     if (obj) {
       return JSON.stringify(formatResult('FrameDataOptions', obj.getFrameData(), id));
     }
     return JSON.stringify(formatResult('FrameDataOptions'));
   },
-  WX_VideoDecoderRemove(id) {
+WX_VideoDecoderRemove(id) {
     const obj = this.VideoDecoderList[id];
     if (obj) {
       obj.remove();
     }
   },
-  WX_VideoDecoderSeek(id, position) {
+WX_VideoDecoderSeek(id, position) {
     const obj = this.VideoDecoderList[id];
     if (obj) {
       obj.seek(position);
     }
   },
-  WX_VideoDecoderStart(id, option) {
+WX_VideoDecoderStart(id, option) {
     const obj = this.VideoDecoderList[id];
     if (obj) {
       obj.start(formatJsonStr(option));
     }
   },
-  WX_VideoDecoderStop(id) {
+WX_VideoDecoderStop(id) {
     const obj = this.VideoDecoderList[id];
     if (obj) {
       obj.stop();
     }
   },
-  WX_VideoDecoderOff(id, eventName) {
+WX_VideoDecoderOff(id, eventName) {
     const obj = this.VideoDecoderList[id];
     obj.VideoDecoderOffList = obj.VideoDecoderOffList || [];
     obj.VideoDecoderOffList.forEach((v) => {
@@ -4402,7 +4423,7 @@ export default {
     });
     obj.VideoDecoderOffList = [];
   },
-  WX_VideoDecoderOn(id, eventName) {
+WX_VideoDecoderOn(id, eventName) {
     const obj = this.VideoDecoderList[id];
     obj.VideoDecoderOnList = obj.VideoDecoderOnList || [];
     const callback = (res) => {

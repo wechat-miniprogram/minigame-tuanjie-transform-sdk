@@ -1,4 +1,7 @@
 mergeInto(LibraryManager.library, {
+    WX_StructuredClassInvoke: function(className, methodName, id, conf) {
+        window.WXWASMSDK.WX_StructuredClassInvoke(_WXPointer_stringify_adaptor(className), _WXPointer_stringify_adaptor(methodName), _WXPointer_stringify_adaptor(id), _WXPointer_stringify_adaptor(conf));
+    },
 WX_OneWayFunction:function(functionName, successType, failType, completeType, conf, callbackId) {
     window.WXWASMSDK.WX_OneWayFunction(_WXPointer_stringify_adaptor(functionName), _WXPointer_stringify_adaptor(successType), _WXPointer_stringify_adaptor(failType), _WXPointer_stringify_adaptor(completeType), _WXPointer_stringify_adaptor(conf), _WXPointer_stringify_adaptor(callbackId));
 },

@@ -9,6 +9,15 @@ let wxOnShareTimelineResolveConf;
 let wxOnGameLiveStateChangeResolveConf;
 const ClassLists = {};
 const ClassOnEventLists = {};
+const structuredClassAdapters = {
+    "WXRewardedVideoAd": {
+        "instanceAccessor": "WXGetAdObject",
+        "methods": [
+            "setMiniGameAutoIntelligenceInfo",
+            "setServerSideVerificationData"
+        ]
+    }
+};
 function getClassObject(className, id) {
     if (!ClassLists[className]) {
         ClassLists[className] = {};
@@ -56,6 +65,23 @@ function classGetMsg(id, callbackId, resType, res) {
     });
 }
 export default {
+    WX_StructuredClassInvoke(className, methodName, id, conf) {
+        const adapter = structuredClassAdapters[className];
+        if (!adapter || !adapter.methods.includes(methodName)) {
+            throw new Error(`${className}.${methodName} 没有自动桥接配置`);
+        }
+        const getInstance = window.WXWASMSDK[adapter.instanceAccessor];
+        const instance = typeof getInstance === 'function' ? getInstance(id) : undefined;
+        if (!instance) {
+            throw new Error(`${className} 实例不存在: ${id}`);
+        }
+        if (typeof instance[methodName] !== 'function') {
+            throw new Error(`${className}.${methodName} 当前基础库不支持`);
+        }
+        const args = JSON.parse(conf).map((arg) => (arg !== null && typeof arg === 'object' && !Array.isArray(arg)
+            ? formatJsonStr(JSON.stringify(arg)) : arg));
+        instance[methodName](...args);
+    },
     WX_OneWayFunction(functionName, successType, failType, completeType, conf, callbackId) {
         const lowerFunctionName = functionName.replace(/^\w/, (a) => a.toLowerCase());
         const config = formatJsonStr(conf);
