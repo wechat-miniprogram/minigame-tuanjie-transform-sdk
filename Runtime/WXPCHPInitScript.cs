@@ -210,6 +210,9 @@ namespace WeChatWASM
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
 
@@ -496,6 +499,50 @@ namespace WeChatWASM
 
             // 焦点兜底：每帧强制恢复 EventSystem 焦点（详见上方注释）
             ForceEventSystemFocus();
+
+            // 原生激活自恢复：isFocused=false 时引擎停用原生输入（MouseDelta 恒 0），补发激活消息
+            TryRestoreNativeActivation();
+        }
+
+        // ─── 原生激活自恢复 ───
+        // 嵌入模式下 Windows 激活体系只作用于顶层窗口，exe 作为子窗口永远收不到
+        // WM_ACTIVATEAPP(TRUE) → isFocused 恒 false → 引擎 C++ 层停用原生输入，
+        // MouseDelta 不再累计（GetAxis("Mouse X/Y") 恒 0，镜头拖动失效）。
+        // 与 ForceEventSystemFocus 互补：那个兜底 C# 层 UGUI 焦点，这里恢复引擎原生输入。
+        private const uint WM_ACTIVATE = 0x0006;
+        private const uint WM_ACTIVATEAPP = 0x001C;
+        private const uint WM_SETFOCUS = 0x0007;
+        private double _lastSelfActivateTime = -1.0;
+        private double _lastSelfActivateLogTime = -31.0;
+
+        private void TryRestoreNativeActivation()
+        {
+#if UNITY_STANDALONE_WIN
+            if (!IsInitialized || Application.isFocused || WindowHandle == IntPtr.Zero) return;
+
+            // 节流：激活未生效时避免每帧重发
+            var now = Time.realtimeSinceStartup;
+            if (now - _lastSelfActivateTime < 1.0) return;
+            _lastSelfActivateTime = now;
+
+            try
+            {
+                SendMessage(WindowHandle, WM_ACTIVATEAPP, (IntPtr)1, IntPtr.Zero);
+                SendMessage(WindowHandle, WM_ACTIVATE, (IntPtr)1, IntPtr.Zero); // WA_ACTIVE
+                SendMessage(WindowHandle, WM_SETFOCUS, IntPtr.Zero, IntPtr.Zero);
+
+                // 日志限频：首次 + 每 30s（未生效场景防刷屏）
+                if (now - _lastSelfActivateLogTime > 30.0)
+                {
+                    _lastSelfActivateLogTime = now;
+                    Debug.Log($"[WXPCHPInitScript] 自激活：已向 0x{WindowHandle.ToInt64():X} 补发 WM_ACTIVATEAPP/WM_ACTIVATE/WM_SETFOCUS（isFocused=false，恢复原生输入）");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[WXPCHPInitScript] 自激活异常: {e.Message}");
+            }
+#endif
         }
 
         /// <summary>
