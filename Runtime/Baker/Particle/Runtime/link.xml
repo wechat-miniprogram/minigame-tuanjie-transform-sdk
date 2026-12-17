@@ -1,0 +1,9 @@
+<linker>
+  <!-- Baked particle runtime / IL2CPP 裁剪保护：ParticleBaker 的 ScriptableObject、
+       MonoBehaviour 与运行时数据合同经资产反序列化或跨程序集消费。High
+       (Aggressive) 裁剪级别下，仅靠静态/序列化引用可能移除构造器或运行时成员，
+       导致 WebGL Player 加载或播放失败。程序集保持整包保留，与 VAT 运行时
+       link.xml 的裁剪策略一致。 -->
+  <assembly fullname="ParticleBaker.Core" preserve="all"/>
+  <assembly fullname="ParticleBaker.Runtime" preserve="all"/>
+</linker>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata>
+  <groupId>com.tencent.mm.minigame</groupId>
+  <artifactId>manifest-parser</artifactId>
+  <versioning>
+    <latest>1.8.0.f4d20925.956</latest>
+    <release>1.8.0.f4d20925.956</release>
+    <versions>
+      <version>1.8.0.f4d20925.956</version>
+    </versions>
+    <lastUpdated>20261014115750</lastUpdated>
+  </versioning>
+</metadata>

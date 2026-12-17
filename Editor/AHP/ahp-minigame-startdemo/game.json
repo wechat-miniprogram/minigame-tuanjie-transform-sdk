@@ -1,0 +1,22 @@
+{
+  "deviceOrientation": "portrait",
+  "subpackages": [
+    {
+      "root": "pkgcode/",
+      "name": "pkgcode",
+      "subPackageType": "androidHighPerformance",
+      "resourcePackageId": "1786622765"
+    }
+  ],
+  "plugins": {
+    "MiniGameAndroidHighPerformance": {
+      "version": "0.0.25",
+      "provider": "wx7397ecbc0b3bb0f3",
+      "contexts": [
+        {
+          "type": "isolatedContext"
+        }
+      ]
+    }
+  }
+}

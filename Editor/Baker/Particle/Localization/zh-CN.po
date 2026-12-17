@@ -1,0 +1,451 @@
+# Simplified Chinese for ParticleBaker.Editor bake progress.
+# Unity's editor localization resolves the English msgid in this assembly's catalog.
+msgid ""
+msgstr ""
+"Project-Id-Version: ParticleBaker.Editor\n"
+"Language: zh-CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: Editor/ParticleBakerEditorWindow.cs
+#. ParticleBaker/Main/ProgressFormat
+#, csharp-format
+msgid "Overall {0}/{1} ({2:0}%) | {3} Samples {4} | {5}"
+msgstr "总进度 {0}/{1} ({2:0}%) | {3} 采样 {4} | {5}"
+
+#. ParticleBaker/Main/ProgressSamplingFormat
+#, csharp-format
+msgid "{0}/{1} ({2:0}%)"
+msgstr "{0}/{1} ({2:0}%)"
+
+#. ParticleBaker/Main/ProgressInitializing
+msgid "Prepare the bake task and sampling context"
+msgstr "准备烘焙任务与采样上下文"
+
+#. ParticleBaker/Main/ProgressQueue
+msgid "Wait for the next bake item"
+msgstr "等待处理下一项烘焙任务"
+
+#. ParticleBaker/Main/ProgressCompatibility
+msgid "Preserve native nodes and rebuild the bakeable output"
+msgstr "保留原生节点，重建可烘焙部分"
+
+#. ParticleBaker/Main/ProgressAnalyze
+msgid "Analyze particle systems to plan sampling and capacity"
+msgstr "分析粒子系统，确定采样范围与容量"
+
+#. ParticleBaker/Main/ProgressSimulate
+msgid "Sample the effect to record frame-by-frame playback data"
+msgstr "采样粒子效果，记录逐帧回放数据"
+
+#. ParticleBaker/Main/ProgressFinalize
+msgid "Finalize captured data for playback texture generation"
+msgstr "整理采样结果，准备生成回放纹理"
+
+#. ParticleBaker/Main/ProgressEncode
+msgid "Deduplicate particle blocks and write textures for GPU playback"
+msgstr "分块去重并写入粒子纹理，供 GPU 回放读取"
+
+#. ParticleBaker/Main/ProgressBuild
+msgid "Build playback meshes for particle rendering"
+msgstr "构建回放网格，承载粒子绘制"
+
+#. ParticleBaker/Main/ProgressSave
+msgid "Save playback resources and prefab for use in scenes"
+msgstr "保存回放资源与 Prefab，供场景直接使用"
+
+#. ParticleBaker/Main/ProgressComplete
+msgid "Sampling and resource generation finished; handing off the result"
+msgstr "采样与资源构建完成，交付当前结果"
+
+# Status fallbacks used by LocalizeBakeStatus.
+msgid "Ready"
+msgstr "就绪"
+
+msgid "Succeeded"
+msgstr "成功"
+
+msgid "Succeeded with warnings"
+msgstr "成功但有警告"
+
+msgid "Failed"
+msgstr "失败"
+
+msgid "Canceled"
+msgstr "已取消"
+
+msgid "Skipped"
+msgstr "已跳过"
+
+msgid "Partial"
+msgstr "部分完成"
+
+msgid "Native only"
+msgstr "仅保留原生播放"
+
+msgid "Completed with skips"
+msgstr "已完成，含跳过项"
+
+msgid "Not run"
+msgstr "未执行"
+
+msgid "Baking"
+msgstr "烘焙中"
+
+msgid "Saving"
+msgstr "保存中"
+
+#. Source inventory, batch selection and original backup
+msgid "Source"
+msgstr "源资源"
+
+#. Source inventory, batch selection and original backup
+msgid "Sources / Bake List"
+msgstr "源资源 / 烘焙列表"
+
+#. Source inventory, batch selection and original backup
+msgid "Scan"
+msgstr "扫描"
+
+#. Source inventory, batch selection and original backup
+msgid "Scan Sources"
+msgstr "扫描源资源"
+
+#. Source inventory, batch selection and original backup
+msgid "Source scan canceled; previous results are retained."
+msgstr "已取消源资源扫描，保留上次结果。"
+
+#. Source inventory, batch selection and original backup
+msgid "Assets changed. Scan to refresh Sources."
+msgstr "资源已变化，请扫描以刷新源资源列表。"
+
+#. Source inventory, batch selection and original backup
+msgid "Revert"
+msgstr "还原"
+
+#. Source inventory, batch selection and original backup
+msgid "Revert Source"
+msgstr "还原源资源"
+
+#. Source inventory, batch selection and original backup
+msgid "Cancel"
+msgstr "取消"
+
+#. Source inventory, batch selection and original backup
+msgid "Save"
+msgstr "保存"
+
+#. Source inventory, batch selection and original backup
+msgid "Discard"
+msgstr "放弃修改"
+
+#. Source inventory, batch selection and original backup
+msgid "Unsaved config"
+msgstr "未保存配置"
+
+#. Source inventory, batch selection and original backup
+msgid "Unsaved Batch Config"
+msgstr "批量配置尚未保存"
+
+#. Source inventory, batch selection and original backup
+msgid "Save the current Source selection and Batch Config before switching?"
+msgstr "切换前是否保存当前源资源勾选与批量配置？"
+
+#. Source inventory, batch selection and original backup
+msgid "Restore the entire original Prefab? This overwrites all edits made since the first backup, including other Roots. Existing bake outputs are retained."
+msgstr "是否还原整个原始 Prefab？这会覆盖首次备份后的全部修改，包括其他 Root；已有烘焙产物会保留。"
+
+#. Source inventory, batch selection and original backup
+msgid "Revert requires an idle Editor and no running bake."
+msgstr "请在编辑器空闲且无烘焙任务运行时还原。"
+
+#. Source inventory, batch selection and original backup
+msgid "No original Source backup is available."
+msgstr "没有可用的原始源资源备份。"
+
+#. Source inventory, batch selection and original backup
+msgid "Save and close this Source in Prefab Mode before reverting."
+msgstr "请先保存并关闭该源资源的 Prefab 编辑模式，再执行还原。"
+
+#. Source inventory, batch selection and original backup
+msgid "The original Source asset is missing."
+msgstr "原始源资源已不存在。"
+
+#. Source inventory, batch selection and original backup
+msgid "Save the Source's pending edits before reverting."
+msgstr "请先保存源资源尚未保存的编辑，再执行还原。"
+
+#. Source inventory, batch selection and original backup
+msgid "The Source asset is not writable."
+msgstr "源资源当前不可写。"
+
+#. Source inventory, batch selection and original backup
+msgid "Scan and select Sources on the left, or load a Batch Config."
+msgstr "请在左侧扫描并勾选源资源，或加载批量配置。"
+
+#. Source inventory, batch selection and original backup
+msgid "Batch Config"
+msgstr "批量配置"
+
+#. Source inventory, batch selection and original backup
+#, csharp-format
+msgid "Bake List ({0})"
+msgstr "烘焙列表（{0}）"
+
+#. Source inventory, batch selection and original backup
+msgid "File"
+msgstr "配置"
+
+#. Source inventory, batch selection and original backup
+msgid "Save Config"
+msgstr "保存配置"
+
+#. Source inventory, batch selection and original backup
+msgid "Save Batch Config"
+msgstr "保存批量配置"
+
+#. Source inventory, batch selection and original backup
+msgid "Save the current Batch Config and Bake List."
+msgstr "保存当前批量配置和烘焙列表。"
+
+#. Source inventory, batch selection and original backup
+msgid "Load…"
+msgstr "加载…"
+
+#. Source inventory, batch selection and original backup
+msgid "Reload"
+msgstr "重新加载"
+
+#. Source backup validation
+msgid "Multiple original Source backups for GUID: "
+msgstr "同一源 GUID 存在多份原始备份："
+
+#. Source backup validation
+msgid "Original backup requires a Prefab asset."
+msgstr "原始备份仅适用于 Prefab 资产。"
+
+#. Source backup validation
+msgid "Source GUID is missing: "
+msgstr "源资源 GUID 缺失："
+
+#. Source backup validation
+msgid "Incomplete original Source backup: "
+msgstr "原始源资源备份不完整："
+
+#. Source backup validation
+msgid "Original Source backup does not match: "
+msgstr "原始源资源副本校验不一致："
+
+#. Source backup validation
+msgid "Could not preserve the current Source before Revert: "
+msgstr "无法在还原前保留当前源文件："
+
+#. Source backup validation
+msgid "Reverted Source bytes or GUID differ from the backup: "
+msgstr "还原后的源文件字节或 GUID 与备份不一致："
+
+#. Source backup validation
+msgid "Revert rollback bytes or GUID differ from the previous Source: "
+msgstr "还原失败后的回滚字节或 GUID 与操作前不一致："
+
+#. Source backup validation
+msgid "Revert rollback failed. Recovery file: "
+msgstr "还原失败且回滚未完成，恢复文件保留于："
+
+#. Source backup validation
+msgid "Original Source backup is damaged or belongs to another asset: "
+msgstr "原始源资源备份损坏或属于其他资产："
+
+#. Source backup validation
+msgid "Could not create asset folder: "
+msgstr "无法创建资源目录："
+
+#. Source backup validation
+msgid "Could not scan Prefab: "
+msgstr "无法扫描 Prefab："
+
+#. Source backup validation
+msgid "Source GUID no longer exists: "
+msgstr "源资源 GUID 已不存在："
+
+#. Source review fixes
+msgid "Missing Source"
+msgstr "缺失的源资源"
+
+#. Source review fixes
+msgid "This Source has conflicting original backups."
+msgstr "该源资源存在多份冲突的原始备份。"
+
+#. Source review fixes
+msgid "Some Batch Configs could not be read; Source scanning continued."
+msgstr "部分批量配置读取失败，已继续扫描源资源。"
+
+#. Source artifact status
+msgid "Baked"
+msgstr "已烘焙"
+
+#. Source artifact status
+msgid "Baked (old)"
+msgstr "已烘焙（旧格式）"
+
+#. Source artifact status
+msgid "Existing BakeDataAsset outputs: {0}; current format: {1}; latest format: {2}. Artifact presence does not imply validation."
+msgstr "已有 BakeDataAsset 产物：{0}；当前格式：{1}；最高格式：{2}。仅表示产物存在，不代表已通过验证。"
+
+#. Source revert visibility
+msgid "The original Source backup is damaged or cannot be inspected."
+msgstr "原始源资源备份已损坏，无法检查还原状态。"
+
+#. Source revert visibility
+msgid "Restore {0} modified Sources in this folder; skip {1} without pending changes."
+msgstr "将还原此目录中 {0} 个已修改源资源；跳过 {1} 个没有待还原修改的源资源。"
+
+#. Source revert visibility
+msgid "No modified Sources have a restorable original backup."
+msgstr "没有已修改且可用原始备份还原的源资源。"
+
+#. Source revert visibility
+msgid "No modified Sources require Revert."
+msgstr "没有需要还原的已修改源资源。"
+
+#. Source revert visibility
+msgid "Restore {0} modified Prefabs? Skip {1} Sources without pending changes."
+msgstr "还原 {0} 个已修改的 Prefab？跳过 {1} 个没有待还原修改的源资源。"
+
+#. Project Settings development macros
+msgid "Development Macros"
+msgstr "开发宏"
+
+msgid "Verify / Observe"
+msgstr "验证 / 观察"
+
+msgid "Diagnostics / Performance"
+msgstr "诊断 / 性能"
+
+msgid "Explicit probes"
+msgstr "显式探针"
+
+#, csharp-format
+msgid "Target: {0}. Only these symbols are changed; other scripting defines are preserved. Changing a macro recompiles scripts. Probe requires Diagnostics. Development Build does not enable them automatically."
+msgstr "目标：{0}。仅修改这些宏，保留其他 Scripting Define Symbols。修改宏会触发脚本重编译。Probe 依赖 Diagnostics，Development Build 不会自动开启这些宏。"
+
+msgid "No scripting define group is available for the active build target."
+msgstr "当前构建目标没有可用的 Scripting Define Symbols 分组。"
+
+msgid "Open Player Settings"
+msgstr "打开 Player Settings"
+
+#: Editor/ParticleBakerSettingsProvider.cs
+msgid "Atlas"
+msgstr "图集"
+
+msgid "Enable Atlas Optimization"
+msgstr "启用图集优化"
+
+msgid "Use the optimized atlas settings for new bakes."
+msgstr "后续烘焙使用图集优化设置。"
+
+msgid "Packing textures into an atlas may reduce visual quality. Rebake to apply changes."
+msgstr "合图可能降低画质。重新烘焙后生效。"
+
+msgid "Max Size"
+msgstr "最大纹理尺寸"
+
+msgid "Maximum atlas page size. With optimization enabled, separate textures can exceed this limit."
+msgstr "图集单页的最大边长。启用优化后，独立纹理可以超过此上限。"
+
+msgid "Shared Source Max Size"
+msgstr "共享源纹理最大尺寸"
+
+msgid "Maximum source edge that may share an Atlas. Larger textures are delivered independently."
+msgstr "允许参与合页的源纹理最长边。超过上限的纹理单独交付。"
+
+msgid "Format"
+msgstr "格式"
+
+msgid "Compression for shared atlas pages. Separate textures keep their source format."
+msgstr "共页图集的压缩格式。独立纹理保留源格式。"
+
+msgid "Compression Quality"
+msgstr "压缩质量"
+
+msgid "Importer compression quality for optimized shared pages."
+msgstr "优化后共享页的导入压缩质量。"
+
+msgid "Project Default"
+msgstr "项目默认"
+
+msgid "Follow Project Default"
+msgstr "跟随项目默认"
+
+msgid "{0} ({1})"
+msgstr "{0}（{1}）"
+
+msgid "{0} (Override)"
+msgstr "{0}（手动指定）"
+
+msgid "Generate Mip Maps"
+msgstr "生成 Mip Map"
+
+msgid "Keep source mipmaps on atlas pages. With optimization enabled, separate textures always keep their original mipmaps."
+msgstr "在图集页中保留源纹理的 Mip Map。启用优化后，独立纹理始终保留原始 Mip Map。"
+
+msgid "Pack Base Maps with Mip Maps"
+msgstr "合并带 Mip Map 的基础贴图"
+
+msgid "Pack compatible base maps with a full-resolution mip available at bake time. Shared pages use their baked mip range."
+msgstr "合并烘焙时可用完整基础层的兼容基础贴图。共享页使用烘焙时保存的 Mip 范围。"
+
+msgid "Allow Fixed Packed Mip Range"
+msgstr "允许固定合页 Mip 范围"
+
+msgid "Allow shared arrays to shorten the source mip chain or stop following quality-level mip limits."
+msgstr "允许共享纹理数组缩短源 Mip 链，或忽略画质等级的 Mip 限制。"
+
+msgid "Allow Texture Byte Growth"
+msgstr "允许增加纹理占用"
+
+msgid "Allow optimized pages whose texture data exceeds the cost of separate sources."
+msgstr "允许优化后的图集页占用比独立源纹理更多的字节。"
+
+msgid "Pack Anisotropic Textures"
+msgstr "合并各向异性纹理"
+
+msgid "Allow anisotropic textures to share a page at Aniso Level 1. Separate textures keep their original level."
+msgstr "允许各向异性纹理合图，共页时级别降为 1。独立纹理保留原级别。"
+
+msgid "Padding"
+msgstr "图块间距"
+
+msgid "Minimum distance in pixels between tile content edges."
+msgstr "相邻图块内容边缘之间的最小像素间距。"
+
+msgid "Edge Extrusion"
+msgstr "边缘扩展"
+
+msgid "Base pixels copied around each tile edge. Mipmaps may require more."
+msgstr "图块每侧的基础扩展像素数。带 Mip 的图块可能需要更宽的扩展。"
+
+msgid "Mip Padding Divisor"
+msgstr "Mip 扩边除数"
+
+msgid "Source-edge size divided by this value determines the pre-rounding mip padding budget."
+msgstr "源纹理的短边长度除以此值，得到取整前的 Mip 扩边像素数。"
+
+msgid "Arrays per Effect (MiB)"
+msgstr "单特效纹理数组预算 (MiB)"
+
+msgid "Maximum combined budget for Base Map arrays generated for one baked effect."
+msgstr "单个特效烘焙生成的所有基础贴图数组的总大小上限。"
+
+msgid "Mip Edge Extrusion"
+msgstr "Mip 边缘扩展"
+
+msgid "Calculated for each tile. This example uses a square texture at the shared source size limit."
+msgstr "按图块计算。示例为达到共享源纹理尺寸上限的方图。"
+
+msgid "{0} px per side ({1} × {1} source)"
+msgstr "每侧 {0} px（{1} × {1} 源图）"
+

@@ -4,6 +4,28 @@
         <name>wx-runtime</name>
     </assembly>
     <members>
+        <member name="T:WeChatWASM.GameProtect.Obfuscation.WasmObfuscateAttribute">
+             <summary>
+             标记需要 WASM 混淆保护的方法或类。
+             构建时（仅微信小游戏/WebGL），wx-editor.dll 会扫描带此标记的方法，
+             根据 level 执行定向常量与控制流加固。
+            
+             用法：
+               [WasmObfuscate]             // 默认 Medium（level = 2）
+               [WasmObfuscate(level = 1)]   // Light
+               [WasmObfuscate(level = 2)]   // Medium
+               [WasmObfuscate(level = 3)]   // Heavy
+            
+             注意：只标记冷路径方法（存档、计分、校验等），
+             不要标记每帧调用的热路径（Update、OnGUI 等）。
+             </summary>
+        </member>
+        <member name="P:WeChatWASM.GameProtect.Obfuscation.WasmObfuscateAttribute.level">
+            <summary>
+            混淆级别：1 = Light、2 = Medium、3 = Heavy；默认 2（Medium）。
+            其他值会在构建报告中标记为 Unknown 并安全跳过。
+            </summary>
+        </member>
         <member name="T:WeChatWASM.GameProtect.Monitor.WXDataPluginExample">
             <summary>
             WX数据保护插件使用示例
@@ -3017,6 +3039,16 @@
         <member name="F:WeChatWASM.UDPSocketSendParam.setBroadcast">
             <summary>
             向指定地址发消息时，是否要开启广播，基础库 2.24.0 开始支持
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.UDPSocketBindResult.port">
+            <summary>
+            绑定成功的端口号。多线程（worker）路径下由 worker 侧 bind() 的返回值经事件回传
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.UDPSocketBindResult.errMsg">
+            <summary>
+            错误信息
             </summary>
         </member>
         <member name="F:WeChatWASM.OnTouchStartListenerResult.changedTouches">
@@ -8768,6 +8800,29 @@
             显示已经成功加载信息的开放页面活动、功能。如果调用前未执行 `.load({ ... })` 将自动调用1次并返回加载信息结果。
             </summary>
         </member>
+        <member name="T:WeChatWASM.WXProfilerRecorderShim">
+             <summary>
+             ProfilerRecorder 的反射封装（跨 Unity 版本）。
+            
+             Unity.Profiling.ProfilerRecorder / ProfilerCategory 自 Unity 2021.2 起才提供，
+             而 wx-runtime.dll 是按高版本引用预编译的。若在 dll 里保留编译期引用，
+             Unity 2019.4 下 il2cpp 会生成对 ProfilerRecorder_StartNew 的调用但找不到定义，
+             报 "no matching function for call to 'ProfilerRecorder_StartNew_...'" 导致转换失败。
+             因此这里改为运行时反射：低版本自动降级为「不采集」，高版本行为不变。
+             </summary>
+        </member>
+        <member name="P:WeChatWASM.WXProfilerRecorderShim.IsSupported">
+            <summary>
+            当前 Unity 是否提供 ProfilerRecorder（Unity 2021.2+）。
+            低版本返回 false，调用方应把整条采集链路早退（2019 直接砍掉 PerfStream / GameDataReporter）。
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WXProfilerRecorderShim.StartNew(System.String)">
+            <summary>启动一个 recorder；当前 Unity 版本不支持时返回 null。</summary>
+        </member>
+        <member name="M:WeChatWASM.WXProfilerRecorderShim.GetLastValue(System.Object)">
+            <summary>读取 recorder 的 LastValue；不支持或异常时返回 0。</summary>
+        </member>
         <member name="M:WeChatWASM.WXRealtimeLogManager.AddFilterMsg(System.String)">
             <summary>
             [RealtimeLogManager.addFilterMsg(string msg)](https://developers.weixin.qq.com/minigame/dev/api/base/debug/RealtimeLogManager.addFilterMsg.html)
@@ -9147,6 +9202,12 @@
             向指定的 IP 和 port 发送消息。基础库 2.9.0 起支持广播 (指定地址为 255.255.255.255)。
             </summary>
         </member>
+        <member name="M:WeChatWASM.WXUDPSocket.TryResolveSubRange(System.Byte[],System.Nullable{System.Double},System.Nullable{System.Double},System.String,System.Int32@,System.Int32@)">
+            <summary>
+            解析 offset / length 指定的子区间（只校验，不拷贝）。
+            非法时 LogError 并返回 false；都不填时发送整段，切片在 JS 侧完成。
+            </summary>
+        </member>
         <member name="M:WeChatWASM.WXUDPSocket.SetTTL(System.Double)">
             <summary>
             [UDPSocket.setTTL(number ttl)](https://developers.weixin.qq.com/minigame/dev/api/network/udp/UDPSocket.setTTL.html)
@@ -9161,10 +9222,37 @@
             用法与 send 方法相同，如果没有预先调用 connect 则与 send 无差异（注意即使调用了 connect 也需要在本接口填入地址和端口参数）
             </summary>
         </member>
+        <member name="F:WeChatWASM.WXUDPSocket.BindResultActionList">
+            <summary>
+            多线程（worker）路径下 bind 的结果回调：worker 内 bind() 的真实端口经 bindResult 事件回传。
+            主线程实现下端口可直接取 <see cref="M:WeChatWASM.WXUDPSocket.Bind(System.Nullable{System.Int32})"/> 的返回值，无需此回调。
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WXUDPSocket.OnBindResult(System.Action{WeChatWASM.UDPSocketBindResult})">
+            <summary>
+            注册 bind 结果回调（仅多线程 worker 路径会触发；主线程路径下端口直接取 <see cref="M:WeChatWASM.WXUDPSocket.Bind(System.Nullable{System.Int32})"/> 返回值）。
+            需在调用 <see cref="M:WeChatWASM.WXUDPSocket.Bind(System.Nullable{System.Int32})"/> 之前注册。单/多线程兼容写法（两条路径互斥，只会命中其一）：
+            <code>
+            var udp = new WXUDPSocket(id);
+            Action&lt;int&gt; onPortReady = (port) =&gt; { Debug.Log("bound port = " + port); };
+            udp.OnBindResult((res) =&gt; onPortReady(res.port));  // 多线程（worker）路径：异步回传
+            int port = udp.Bind();                             // 需先注册 OnBindResult 再 Bind
+            if (port != 0) onPortReady(port);                   // 主线程路径：同步返回真实端口
+            </code>
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WXUDPSocket.OffBindResult(System.Action{WeChatWASM.UDPSocketBindResult})">
+            <summary>
+            移除 bind 结果回调
+            </summary>
+        </member>
         <member name="M:WeChatWASM.WXUDPSocket.Bind(System.Nullable{System.Int32})">
             <summary>
             [number UDPSocket.bind(number port)](https://developers.weixin.qq.com/minigame/dev/api/network/udp/UDPSocket.bind.html)
             绑定一个系统随机分配的可用端口，或绑定一个指定的端口号
+            注意：开启 UDP 多线程（worker）时，bind 在 worker 内执行，本方法同步返回值恒为 0；
+            真实绑定端口请通过 <see cref="M:WeChatWASM.WXUDPSocket.OnBindResult(System.Action{WeChatWASM.UDPSocketBindResult})"/> 回调的 port 字段获取（需在 Bind 之前注册）。
+            主线程实现下可直接取本方法返回值。
             </summary>
         </member>
         <member name="M:WeChatWASM.WXUpdateManager.ApplyUpdate">
@@ -9576,6 +9664,35 @@
             需要基础库： `2.11.1`
             注册监听录制事件的回调函数。当对应事件触发时，回调函数会被执行
             </summary>
+        </member>
+        <member name="T:WeChatWASM.WasmObfuscationRuntime">
+             <summary>
+             由构建期 WASM 定向加固器注入到用户方法中的运行时辅助函数。
+            
+             这些函数刻意禁止内联：构建后的 IL2CPP/WASM 中会保留跨程序集调用，
+             避免简单的常量折叠将定向加固指令完全消除。
+             </summary>
+        </member>
+        <member name="M:WeChatWASM.WasmObfuscationRuntime.DecodeInt(System.Int32,System.Int32)">
+            <summary>
+            解码构建期写入的整数常量。
+            </summary>
+        </member>
+        <member name="T:WeChatWASM.WasmStringDecryptor">
+            <summary>
+            运行时字符串解密器。
+            ILPostProcessor 在构建时将 ldstr "原文" 替换为：
+              ldstr "Base64加密串" → ldstr "Base64密钥" → call WasmStringDecryptor.Decrypt
+            运行时调用此方法解密还原原始字符串。
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WasmStringDecryptor.Decrypt(System.String,System.String)">
+            <summary>
+            解密字符串。
+            </summary>
+            <param name="encryptedBase64">XOR 加密后的 Base64 字符串</param>
+            <param name="keyBase64">密钥的 Base64 字符串</param>
+            <returns>解密后的原始字符串</returns>
         </member>
         <member name="T:PlayerPrefs">
             <summary>

@@ -1,0 +1,63 @@
+plugins {
+    id 'groovy'
+    id 'java-gradle-plugin'
+}
+
+ext {
+    AhpSdkVersion = '1.7.0.4c2116c0.793'
+    GradlePluginKotlinVersion = '1.5.31'
+}
+
+repositories {
+    maven { url new File(rootDir.parentFile, 'localAar') }
+    google()
+    mavenCentral()
+    gradlePluginPortal()
+}
+
+gradlePlugin {
+    plugins {
+        ahpModule {
+            id = 'ahp-module'
+            implementationClass = 'ahp.AhpModulePlugin'
+        }
+    }
+}
+
+def generatedSrcDir = layout.buildDirectory.dir('generated/sources/ahp-sdk-version/groovy')
+
+def generateAhpSdkVersion = tasks.register('generateAhpSdkVersion') {
+    def outDir = generatedSrcDir
+    def ahpVersion = project.ext.AhpSdkVersion
+    outputs.dir(outDir)
+    inputs.property('AhpSdkVersion', ahpVersion)
+    doLast {
+        def pkgDir = new File(outDir.get().asFile, 'ahp')
+        pkgDir.mkdirs()
+        new File(pkgDir, 'AhpSdkVersion.groovy').text = """\
+package ahp
+
+final class AhpSdkVersion {
+    static final String SDK_VERSION = '${ahpVersion}'
+}
+"""
+    }
+}
+
+sourceSets {
+    main {
+        groovy {
+            srcDir generateAhpSdkVersion.map { generatedSrcDir }
+        }
+    }
+}
+
+dependencies {
+    implementation gradleApi()
+    implementation localGroovy()
+
+    implementation "com.tencent.mm.minigame:gradle-plugin:${project.ext.AhpSdkVersion}"
+    implementation "org.jetbrains.kotlin:kotlin-gradle-plugin:${GradlePluginKotlinVersion}"
+
+    compileOnly "com.android.tools.build:gradle:4.0.1"
+}

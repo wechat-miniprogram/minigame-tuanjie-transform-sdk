@@ -1,0 +1,12 @@
+<linker>
+  <!-- Native VAT / IL2CPP 裁剪保护：WxVatBaker.Runtime 的 ScriptableObject 资产
+       （WxVATAnimationData / WxVATAnimatorGraph / WxVATStateBehaviourPort）经反序列化
+       实例化，并被 WxRenderer 的 WxVATNativeDriver 跨程序集依赖（WxVATAnimator /
+       WxVATShaderProperty）。High (Aggressive) 裁剪级别下，仅靠序列化引用可能裁掉
+       这些类型的 ctor / 静态成员，导致 RuntimeError: null function。
+       整程序集 preserve="all" 与 demos/case12_actionrpg、case15_animatordemo 的
+       Assets/WxVatPreserve/link.xml 对齐；程序集极小，体积开销可忽略。 -->
+  <assembly fullname="WxVatBaker.Runtime" preserve="all"/>
+  <assembly fullname="WxGame.SkinningGpuBaker.Runtime" preserve="all"/>
+  <assembly fullname="WxGame.GpuBakeCore" preserve="all"/>
+</linker>

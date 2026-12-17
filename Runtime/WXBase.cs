@@ -1,4 +1,4 @@
-#if UNITY_WEBGL || WEIXINMINIGAME || UNITY_EDITOR
+#if UNITY_WEBGL || WEIXINMINIGAME || UNITY_EDITOR || UNITY_ANDROID
 using System;
 using UnityEngine;
 
@@ -54,6 +54,10 @@ namespace WeChatWASM
         /// <param name="callback">初始化完毕后回调，请回调后再执行游戏主逻辑</param>
         public static void InitSDK(Action<int> callback)
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // 必须在Unity 主线程首个可靠入口捕获 SynchronizationContext.Current
+            BizBridge.CaptureMainThreadContext();
+#endif
             WXSDKManagerHandler.Instance.InitSDK(callback);
         }
 #endregion
@@ -495,6 +499,26 @@ namespace WeChatWASM
         public static WXInnerAudioContext CreateInnerAudioContext(InnerAudioContextParam param = null)
         {
             return WXSDKManagerHandler.Instance.CreateInnerAudioContext(param);
+        }
+
+        /// <summary>
+        /// 全局静音开关，对所有 InnerAudioContext 与 Unity 原生音频通道（WebAudio/InnerAudio）统一生效。
+        /// 对应 JS 侧 common.js 的 WXSetAudioMute 接口。
+        /// </summary>
+        /// <param name="value">true 静音，false 取消静音</param>
+        public static void SetAudioMute(bool value)
+        {
+            WXSDKManagerHandler.Instance.SetAudioMute(value);
+        }
+
+        /// <summary>
+        /// 获取当前音频实例计数，返回 JSON 字符串：
+        /// { "innerAudio": N, "webAudio": N, "buffer": N }。
+        /// 对应 JS 侧 common.js 的 WXGetAudioCount 接口。
+        /// </summary>
+        public static string GetAudioCount()
+        {
+            return WXSDKManagerHandler.Instance.GetAudioCount();
         }
 
         /// <summary>

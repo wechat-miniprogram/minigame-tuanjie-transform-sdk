@@ -1,0 +1,13 @@
+# 备份文件
+*.backup
+
+# Node modules
+node_modules/
+
+# 日志文件
+*.log
+npm-debug.log*
+
+# 系统文件
+.DS_Store
+Thumbs.db

@@ -1,0 +1,23 @@
+# Gradle / Android 临时产物（AHP 全目录）
+.gradle/
+**/.gradle/
+**/build/
+**/out/
+**/tmp/
+**/local.properties
+**/.kotlin/
+
+# Python 临时文件（ahp-build 脚本）
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Node / 小游戏工具链临时文件（demo 子项目）
+**/node_modules/
+**/minigame_npm/
+**/.cache/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
