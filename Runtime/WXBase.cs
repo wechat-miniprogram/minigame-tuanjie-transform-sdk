@@ -1,4 +1,4 @@
-#if UNITY_WEBGL || WEIXINMINIGAME || UNITY_EDITOR || UNITY_ANDROID
+#if UNITY_WEBGL || WEIXINMINIGAME || UNITY_EDITOR
 using System;
 using UnityEngine;
 
@@ -54,10 +54,6 @@ namespace WeChatWASM
         /// <param name="callback">初始化完毕后回调，请回调后再执行游戏主逻辑</param>
         public static void InitSDK(Action<int> callback)
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            // 必须在Unity 主线程首个可靠入口捕获 SynchronizationContext.Current
-            BizBridge.CaptureMainThreadContext();
-#endif
             WXSDKManagerHandler.Instance.InitSDK(callback);
         }
 #endregion
@@ -499,26 +495,6 @@ namespace WeChatWASM
         public static WXInnerAudioContext CreateInnerAudioContext(InnerAudioContextParam param = null)
         {
             return WXSDKManagerHandler.Instance.CreateInnerAudioContext(param);
-        }
-
-        /// <summary>
-        /// 全局静音开关，对所有 InnerAudioContext 与 Unity 原生音频通道（WebAudio/InnerAudio）统一生效。
-        /// 对应 JS 侧 common.js 的 WXSetAudioMute 接口。
-        /// </summary>
-        /// <param name="value">true 静音，false 取消静音</param>
-        public static void SetAudioMute(bool value)
-        {
-            WXSDKManagerHandler.Instance.SetAudioMute(value);
-        }
-
-        /// <summary>
-        /// 获取当前音频实例计数，返回 JSON 字符串：
-        /// { "innerAudio": N, "webAudio": N, "buffer": N }。
-        /// 对应 JS 侧 common.js 的 WXGetAudioCount 接口。
-        /// </summary>
-        public static string GetAudioCount()
-        {
-            return WXSDKManagerHandler.Instance.GetAudioCount();
         }
 
         /// <summary>
@@ -1219,8 +1195,45 @@ namespace WeChatWASM
         public static WXRankManager GetRankManager() {
             return WXSDKManagerHandler.Instance.GetRankManager();
         }
+#endregion
+
+#region PC高性能小游戏
+        /// <summary>
+        /// 获取 PC 高性能小游戏管理器
+        /// 类似于 VA 方案的 wx.getAndroidHighPerformanceManager()
+        /// 用于在 PC 原生环境下与微信基础库通信
+        /// </summary>
+        /// <returns>PC高性能管理器实例，如果不支持则返回 null</returns>
+        /// <example>
+        /// var pcManager = WX.GetPCHighPerformanceManager();
+        /// if (pcManager != null && pcManager.IsSupported)
+        /// {
+        ///     pcManager.ShowToast(new PCHPShowToastOption
+        ///     {
+        ///         title = "Hello PC!",
+        ///         icon = "success",
+        ///         duration = 2000
+        ///     });
+        /// }
+        /// </example>
+#if WX_PCHP_ENABLED && (UNITY_EDITOR || UNITY_STANDALONE)
+        public static WXPCHighPerformanceManager GetPCHighPerformanceManager()
+        {
+            return WXPCHighPerformanceManager.GetInstance();
+        }
+#else
+        /// <summary>
+        /// PC高性能模式管理器（需启用 WX_PCHP_ENABLED 宏且在 Standalone 平台）
+        /// 非 Standalone 环境返回 null
+        /// </summary>
+        public static object GetPCHighPerformanceManager()
+        {
+            Debug.LogWarning("[WX] GetPCHighPerformanceManager 仅在 Standalone 平台可用");
+            return null;
+        }
+#endif
+#endregion
     }
 }
-#endregion
 
 #endif

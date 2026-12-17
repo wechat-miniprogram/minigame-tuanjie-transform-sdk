@@ -330,16 +330,6 @@ mergeInto(LibraryManager.library, {
         stringToUTF8(returnStr, buffer, bufferSize);
         return buffer;
     },
-    WXSetAudioMute: function (value) {
-        window.WXWASMSDK.WXSetAudioMute(!!value);
-    },
-    WXGetAudioCount: function () {
-        var returnStr = JSON.stringify(window.WXWASMSDK.WXGetAudioCount() || {});
-        var bufferSize = lengthBytesUTF8(returnStr) + 1;
-        var buffer = _malloc(bufferSize);
-        stringToUTF8(returnStr, buffer, bufferSize);
-        return buffer;
-    },
     WXInnerAudioContextSetBool: function (id, k, v) {
         window.WXWASMSDK.WXInnerAudioContextSetBool(_WXPointer_stringify_adaptor(id), _WXPointer_stringify_adaptor(k), v);
     },
@@ -1002,7 +992,7 @@ mergeInto(LibraryManager.library, {
         if (!key || !_WXPointer_stringify_adaptor(key)) {
             return false;
         }
-        var keyString = _WXPointer_stringify_adaptor(key);
+        const keyString = _WXPointer_stringify_adaptor(key);
         return typeof wx[keyString[0].toLowerCase() + keyString.slice(1)] !== 'undefined';
     },
     WX_OnBLECharacteristicValueChange: function() {

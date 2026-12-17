@@ -1,4 +1,4 @@
-#if UNITY_WEBGL || WEIXINMINIGAME || UNITY_EDITOR || UNITY_ANDROID
+#if UNITY_WEBGL || WEIXINMINIGAME || UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 
@@ -7,7 +7,7 @@ namespace WeChatWASM
     /// <summary>
     /// 微信SDK对外暴露的API
     /// </summary>
-    public partial class WX : WXBase
+    public class WX : WXBase
     {
         /// <summary>
         /// [wx.addCard(Object object)](https://developers.weixin.qq.com/minigame/dev/api/open-api/card/wx.addCard.html)

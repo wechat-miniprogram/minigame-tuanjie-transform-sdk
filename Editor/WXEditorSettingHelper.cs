@@ -6,9 +6,6 @@ using System.IO;
 using static WeChatWASM.WXConvertCore;
 using System;
 using System.Reflection;
-using System.Text.RegularExpressions;
-using System.Threading.Tasks;
-using Debug = UnityEngine.Debug;
 
 namespace WeChatWASM
 {
@@ -54,11 +51,7 @@ namespace WeChatWASM
             }
 
             //loadData();
-            // 不能在构造函数（反序列化期间）调用 WXConvertCore.IsInstantGameAutoStreaming()，
-            // 其内部链路会读 PlayerSettings.autoStreaming，Unity 禁止在序列化期间访问该属性，
-            // 会抛出 "get_autoStreaming is not allowed to be called during serialization" 异常。
-            // 这个字段仅用于控制 Instant Game 折叠框的默认展开态，初始化为 false 不影响后续业务。
-            foldInstantGame = false;
+            foldInstantGame = WXConvertCore.IsInstantGameAutoStreaming();
 
             projectRootPath = System.IO.Path.GetFullPath(Application.dataPath + "/../");
         }
@@ -128,16 +121,18 @@ namespace WeChatWASM
                 EditorGUILayout.EndVertical();
             }
 
+            foldPCHighPerformance = EditorGUILayout.Foldout(foldPCHighPerformance, "PC高性能模式选项");
+            if (foldPCHighPerformance)
+            {
+                EditorGUILayout.BeginVertical("frameBox", GUILayout.ExpandWidth(true));
+                OnSettingPCHighPerformance();
+                EditorGUILayout.EndVertical();
+            }
+
             foldDebugOptions = EditorGUILayout.Foldout(foldDebugOptions, "调试编译选项");
             if (foldDebugOptions)
             {
                 OnSettingDebugOptions(true);
-            }
-
-            foldMultithread = EditorGUILayout.Foldout(foldMultithread, "多线程设置");
-            if (foldMultithread)
-            {
-                OnSettingMultithreadOptions();
             }
 
 
@@ -159,8 +154,7 @@ namespace WeChatWASM
                 EditorGUI.BeginDisabledGroup(WXConvertCore.IsInstantGameAutoStreaming());
                 if(GUILayout.Button(new GUIContent("恢复"),GUILayout.Width(60))){
                     string identifier = config.ProjectConf.bundlePathIdentifier;
-                    // 兼容 Unity 2019.4（.NET Standard 2.0 无 string.Split(string) 重载），用 char 重载在 2021.3 下同样合法
-                    string[] identifiers = identifier.Split(';');
+                    string[] identifiers = identifier.Split(";");
                     string idStr = "";
                     foreach (string id in identifiers)
                     {
@@ -195,18 +189,6 @@ namespace WeChatWASM
                 EditorGUILayout.BeginVertical("frameBox", GUILayout.ExpandWidth(true));
                 OnSettingFontOptions();
                 EditorGUILayout.EndVertical();
-            }
-
-            if (AHPFeatureGate.IsEnabled() || IsAHPExportEnabledGlobal())
-            {
-                foldAHPOptions = EditorGUILayout.Foldout(foldAHPOptions, "Android High Performance", true);
-                if (foldAHPOptions)
-                {
-                    EditorGUILayout.BeginVertical("frameBox", GUILayout.ExpandWidth(true));
-                    // legacy 面板：读写全局 config.ProjectConf
-                    OnSettingAHPOptions(AHPSettingsProxy.ForGlobal());
-                    EditorGUILayout.EndVertical();
-                }
             }
 
             EditorGUILayout.EndScrollView();
@@ -259,16 +241,18 @@ namespace WeChatWASM
                 EditorGUILayout.EndVertical();
             }
 
+            foldPCHighPerformance = EditorGUILayout.Foldout(foldPCHighPerformance, "PC高性能模式");
+            if (foldPCHighPerformance)
+            {
+                EditorGUILayout.BeginVertical("frameBox", GUILayout.ExpandWidth(true));
+                OnSettingPCHighPerformance();
+                EditorGUILayout.EndVertical();
+            }
+
             foldDebugOptions = EditorGUILayout.Foldout(foldDebugOptions, "调试编译选项");
             if (foldDebugOptions)
             {
                 OnSettingDebugOptions(false);
-            }
-
-            foldMultithread = EditorGUILayout.Foldout(foldMultithread, "多线程设置");
-            if (foldMultithread)
-            {
-                OnSettingMultithreadOptions();
             }
 
             if (WXConvertCore.IsInstantGameAutoStreaming())
@@ -293,7 +277,6 @@ namespace WeChatWASM
                     {
                         var ProjectConf = miniGameProperty.FindPropertyRelative("ProjectConf");
                         string identifier = ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue;
-                        // 兼容 Unity 2019.4（.NET Standard 2.0 无 string.Split(string) 重载），用 char 重载在 2021.3 下同样合法
                         string[] identifiers = identifier.Split(';');
                         string idStr = "";
                         foreach (string id in identifiers)
@@ -331,18 +314,6 @@ namespace WeChatWASM
                 EditorGUILayout.BeginVertical("frameBox", GUILayout.ExpandWidth(true));
                 OnSettingFontOptions();
                 EditorGUILayout.EndVertical();
-            }
-
-            if (AHPFeatureGate.IsEnabled() || IsAHPExportEnabledProfile(serializedObject, miniGameProperty))
-            {
-                foldAHPOptions = EditorGUILayout.Foldout(foldAHPOptions, "Android High Performance", true);
-                if (foldAHPOptions)
-                {
-                    EditorGUILayout.BeginVertical("frameBox", GUILayout.ExpandWidth(true));
-                    // BuildProfile 面板：读写当前 profile 自己的 ProjectConf
-                    OnSettingAHPOptions(AHPSettingsProxy.ForProfile(serializedObject, miniGameProperty));
-                    EditorGUILayout.EndVertical();
-                }
             }
 
             EditorGUILayout.EndScrollView();
@@ -419,6 +390,11 @@ namespace WeChatWASM
             formCheckbox("disableMultiTouch", "禁止多点触控");
         }
 
+        private void OnSettingPCHighPerformance()
+        {
+            formCheckbox("enablePCHighPerformance", "PC高性能模式(?)", "勾选后将在构建时同时构建PC端高性能版本，构建产物会放到导出路径下的PCHP目录");
+        }
+
         private void OnSettingDebugOptions(bool showDevBuild)
         {
             EditorGUILayout.BeginVertical("frameBox", GUILayout.ExpandWidth(true));
@@ -446,10 +422,8 @@ namespace WeChatWASM
                 fbWin.Show();
             });
             this.formCheckbox("autoAdaptScreen", "自适应屏幕尺寸(?)", "移动端旋转屏幕和PC端拉伸窗口时，自动调整画布尺寸");
-            this.formCheckbox("needCheckUpdate", "启动时检查更新(?)", "小游戏启动时自动调用 wx.getUpdateManager() 检查版本更新，有新版本时弹框提示重启应用");
             this.formCheckbox("showMonitorSuggestModal", "显示优化建议弹窗");
             this.formCheckbox("enableProfileStats", "显示性能面板");
-            this.formCheckbox("enableGameDataReporter", "集成Perfstream", "开启此选项后，引入小游戏调试插件，可以在Perfstream App内进行小游戏连接");
             this.formCheckbox("enableRenderAnalysis", "显示渲染日志(dev only)");
             this.formCheckbox("brotliMT", "brotli多线程压缩(?)", "开启多线程压缩可以提高出包速度，但会降低压缩率。如若不使用wasm代码分包请勿用多线程出包上线");
 #if UNITY_6000_0_OR_NEWER
@@ -459,78 +433,6 @@ namespace WeChatWASM
             if (m_EnablePerfTool)
             {
                 this.formCheckbox("enablePerfAnalysis", "集成性能分析工具", "将性能分析工具集成入Development Build包中", false, null, OnPerfAnalysisFeatureToggleChanged);
-            }
-
-            EditorGUILayout.EndVertical();
-        }
-
-        /// <summary>
-        /// 多线程设置分组：音频 Worker + 网络 Worker（TCP/UDP/WebSocket）
-        /// 配套 SAB 池上限 + 环形缓冲容量的高级设置
-        /// </summary>
-        private void OnSettingMultithreadOptions()
-        {
-            EditorGUILayout.BeginVertical("frameBox", GUILayout.ExpandWidth(true));
-
-            this.formCheckbox("enableAudioWorker", "启用音频多线程(?)", "将 InnerAudioContext 迁移到独立 audio-worker，用户 C# 代码无需修改。开启后运行期自动判断当前环境是否支持标准 Worker，不支持则自动回退主线程实现。");
-
-            this.formCheckbox("enableNetworkWorker", "启用网络多线程(?)", "父开关。开启后方可勾选下方 TCP / UDP / WebSocket 子项。开启后运行期自动判断当前环境是否支持标准 Worker，不支持则自动回退主线程实现。");
-
-            // 父子联动：父开关关闭时子项禁用
-            bool netEnabled = this.getDataCheckbox("enableNetworkWorker");
-            EditorGUI.BeginDisabledGroup(!netEnabled);
-            // 子项左侧额外缩进，和主开关区分
-            EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(20));
-            EditorGUILayout.BeginVertical();
-            this.formCheckbox("enableTCPWorker", "TCP 多线程(?)", "将 wx.createTCPSocket 迁移到 net-worker");
-            this.formCheckbox("enableUDPWorker", "UDP 多线程(?)", "将 wx.createUDPSocket 迁移到 net-worker");
-            // WebSocket worker 尚未实现，先固定为不可选中状态
-            this.formCheckbox("enableWebSocketWorker", "WebSocket 多线程(?)", "WebSocket 多线程尚未实现，暂不可选", true);
-            EditorGUILayout.EndVertical();
-            EditorGUILayout.EndHorizontal();
-            EditorGUI.EndDisabledGroup();
-
-            // 父开关为准：父开关关闭时子项的勾选值会被保留（便于重新开启时恢复），
-            // 但导出时一律按未开启处理，这里给出明确提示避免误解
-            if (!netEnabled && (this.getDataCheckbox("enableTCPWorker") || this.getDataCheckbox("enableUDPWorker")))
-            {
-                EditorGUILayout.HelpBox("「启用网络多线程」已关闭：TCP / UDP 的勾选不会生效，导出时按未开启处理（不会启动 net-worker）。", MessageType.Warning);
-            }
-
-            EditorGUILayout.Space();
-            foldMultithreadAdvanced = EditorGUILayout.Foldout(foldMultithreadAdvanced, "高级设置（SAB 池容量，默认即可）");
-            if (foldMultithreadAdvanced)
-            {
-                EditorGUILayout.HelpBox("SAB 池：每种协议各一个独立池，用于缓存空闲 SharedArrayBuffer 以减少频繁分配开销。\n池上限 = 保留多少个空闲 SAB，超过上限的连接关闭时直接丢弃 SAB 让 GC 回收。\nSend/Recv Ring = 每条连接独享的环形缓冲容量。payload 突发超容量时不会阻塞业务层：该条记录会被丢弃并打印告警；TCP 因丢中间分片会破坏字节流完整性，会额外触发一次 onError 回调通知业务层（UDP 仅告警）。如需更高吞吐请调大 Ring 容量。", MessageType.Info);
-
-                EditorGUILayout.LabelField("TCP", EditorStyles.boldLabel);
-                this.formInput("tcpSabMaxIdle", "SAB 池上限(?)", "池内可保留的空闲 SAB 对数，默认 3");
-                this.formInput("tcpSendRingKB", "Send Ring (KB)(?)", "每条连接 send 环形缓冲容量，默认 1024");
-                this.formInput("tcpRecvRingKB", "Recv Ring (KB)(?)", "每条连接 recv 环形缓冲容量，默认 1024");
-
-                EditorGUILayout.LabelField("UDP", EditorStyles.boldLabel);
-                this.formInput("udpSabMaxIdle", "SAB 池上限(?)", "池内可保留的空闲 SAB 对数，默认 3");
-                this.formInput("udpSendRingKB", "Send Ring (KB)(?)", "每条连接 send 环形缓冲容量，默认 256");
-                this.formInput("udpRecvRingKB", "Recv Ring (KB)(?)", "每条连接 recv 环形缓冲容量，默认 256");
-
-                EditorGUILayout.LabelField("WebSocket", EditorStyles.boldLabel);
-                this.formInput("wsSabMaxIdle", "SAB 池上限(?)", "池内可保留的空闲 SAB 对数，默认 3");
-                this.formInput("wsSendRingKB", "Send Ring (KB)(?)", "每条连接 send 环形缓冲容量，默认 512");
-                this.formInput("wsRecvRingKB", "Recv Ring (KB)(?)", "每条连接 recv 环形缓冲容量，默认 512");
-
-                if (GUILayout.Button("重置为默认值", GUILayout.Width(120)))
-                {
-                    this.setData("tcpSabMaxIdle", "3");
-                    this.setData("tcpSendRingKB", "1024");
-                    this.setData("tcpRecvRingKB", "1024");
-                    this.setData("udpSabMaxIdle", "3");
-                    this.setData("udpSendRingKB", "256");
-                    this.setData("udpRecvRingKB", "256");
-                    this.setData("wsSabMaxIdle", "3");
-                    this.setData("wsSendRingKB", "512");
-                    this.setData("wsRecvRingKB", "512");
-                }
             }
 
             EditorGUILayout.EndVertical();
@@ -571,7 +473,7 @@ namespace WeChatWASM
             EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button(new GUIContent("更多配置项"), GUILayout.Width(100), GUILayout.Height(25)))
             {
-                var minigameConfig = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("Assets/WX-WASM-SDK-V3/Editor/MiniGameConfig.asset");
+                var minigameConfig = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("Assets/WX-WASM-SDK-V2/Editor/MiniGameConfig.asset");
                 Selection.activeObject = minigameConfig;
                 GUIUtility.ExitGUI();
             }
@@ -644,54 +546,10 @@ namespace WeChatWASM
         private bool foldBaseInfo = true;
         private bool foldLoadingConfig = true;
         private bool foldSDKOptions = true;
+        private bool foldPCHighPerformance = true;
         private bool foldDebugOptions = true;
-        private bool foldMultithread = false;
-        private bool foldMultithreadAdvanced = false;
         private bool foldInstantGame = false;
         private bool foldFontOptions = false;
-
-        // AHP 区域状态
-        private bool foldAHPOptions = true;
-
-        // AHP 部署区
-        private bool ahpShowDeployOptions = false;
-        private List<string> ahpDeviceIds = null;
-        private int ahpSelectedIndex = 0;
-        private string ahpSelectedDeviceId = "";
-        private string ahpLocalWxapkgPath = "";
-
-        // AHP 初始化
-        private bool ahpInitialized = false;
-        private string ahpJavaPath = "";
-        private string ahpJavaVersion = "";
-        private string ahpLastJdkRootPath = "";
-        private string ahpLastEnvSnapshot = "";
-
-        // AHP Android SDK env validation status
-        private bool ahpSdkValid = false;
-        private bool ahpGradleValid = false;
-        private bool ahpBuildToolsFound = false;
-        private string ahpBuildToolsVersion = "";
-        private bool ahpPlatformsFound = false;
-        private string ahpPlatformsVersion = "";
-
-        // Resolved paths/sources (may differ from displayed custom/ExternalTools path).
-        // JDK/SDK 走 4-tier fallback；Gradle 走 custom > Unity 内置 gradle > AHP SDK offline dist。
-        private string ahpResolvedJdkPath   = "";
-        private string ahpResolvedSdkPath   = "";
-        private string ahpResolvedGradleSource = "";
-
-        // Unity Android 环境基线（用于 custom 默认值与“是否有效覆盖”判断）
-        private string ahpUnityJdkPath = "";
-        private string ahpUnitySdkPath = "";
-        private string ahpUnityGradlePath = "";
-
-        // custom 是否为“有效覆盖”（需存在且与 Unity 基线不同）
-        private bool ahpCustomJdkEffective = false;
-        private bool ahpCustomSdkEffective = false;
-        private bool ahpCustomGradleEffective = false;
-        private string ahpCustomGradleSkipReason = "";
-
         private Dictionary<string, string> formInputData = new Dictionary<string, string>();
         private Dictionary<string, int> formIntPopupData = new Dictionary<string, int>();
         private Dictionary<string, bool> formCheckboxData = new Dictionary<string, bool>();
@@ -710,8 +568,8 @@ namespace WeChatWASM
         }
         private void loadData()
         {
-            // SDKFilePath = Path.Combine(Application.dataPath, "WX-WASM-SDK-V3", "Runtime", "wechat-default", "unity-sdk", "index.js");
-            SDKFilePath = Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", "wechat-default", "wx-game-kit", "wx-wasm-sdk", "index.js");
+            // SDKFilePath = Path.Combine(Application.dataPath, "WX-WASM-SDK-V2", "Runtime", "wechat-default", "unity-sdk", "index.js");
+            SDKFilePath = Path.Combine(UnityUtil.GetWxSDKRootPath(), "Runtime", "wechat-default", "unity-sdk", "index.js");
             config = UnityUtil.GetEditorConf();
 
             // Instant Game
@@ -759,30 +617,24 @@ namespace WeChatWASM
             serializedObject.UpdateIfRequiredOrScript();
             var ProjectConf = miniGameProperty.FindPropertyRelative("ProjectConf");
 
-            // Instant Game: BP 面板 UI 未暴露 m_AutomaticFillInstantGame 勾选框，用户无法手动控制该字段。
-            // 为保证 AutoStreaming 启用后 CDN 一定能自动同步，这里不再依赖 m_AutomaticFillInstantGame.boolValue：
-            //   1) IsInstantGameAutoStreaming()=true（意味着 Instant Game Package 已启用且 CDN 可取）时无条件兜底填 CDN；
-            //   2) 同步把 m_AutomaticFillInstantGame 强置为 true 并写入勾选框缓存，避免 saveData 把 false 回写导致下一帧守卫失败；
-            //   3) 老 BP 面板遗留的 m_AutomaticFillInstantGame=false 磁盘值被覆盖为 true，彻底解决导入旧 .asset 时 CDN 为空的问题。
+            // Instant Game
             if (WXConvertCore.IsInstantGameAutoStreaming())
             {
                 var automaticfillinstantgame = miniGameProperty.FindPropertyRelative("m_AutomaticFillInstantGame");
-                automaticfillinstantgame.boolValue = true;
-
-                ProjectConf.FindPropertyRelative("CDN").stringValue = WXConvertCore.GetInstantGameAutoStreamingCDN();
-                if (!ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue.Contains("AS;"))
+                if (automaticfillinstantgame.boolValue)
                 {
-                    ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue += "AS;";
+                    ProjectConf.FindPropertyRelative("CDN").stringValue = WXConvertCore.GetInstantGameAutoStreamingCDN();
+                    if (!ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue.Contains("AS;"))
+                    {
+                        ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue += "AS;";
+                    }
+                    if (!ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue.Contains("CUS/CustomAB;"))
+                    {
+                        ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue += "CUS/CustomAB;";
+                    }
+                    ProjectConf.FindPropertyRelative("dataFileSubPrefix").stringValue = "CUS";
                 }
-                if (!ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue.Contains("CUS/CustomAB;"))
-                {
-                    ProjectConf.FindPropertyRelative("bundlePathIdentifier").stringValue += "CUS/CustomAB;";
-                }
-                ProjectConf.FindPropertyRelative("dataFileSubPrefix").stringValue = "CUS";
             }
-
-            // 同步 m_AutomaticFillInstantGame 到勾选框缓存
-            this.setData("m_AutomaticFillInstantGame", miniGameProperty.FindPropertyRelative("m_AutomaticFillInstantGame").boolValue);
 
             var _ProjectConf = new WXProjectConf();
             deserializeProjectConf(_ProjectConf, ProjectConf);
@@ -833,6 +685,7 @@ namespace WeChatWASM
             this.setData("loadingBarWidth", ProjectConf.loadingBarWidth.ToString());
             this.setData("needCheckUpdate", ProjectConf.needCheckUpdate);
             this.setData("disableHighPerformanceFallback", ProjectConf.disableHighPerformanceFallback);
+            this.setData("enablePCHighPerformance", ProjectConf.EnablePCHighPerformance);
         }
 
         private void loadSDKOptionsData(SDKOptions SDKOptions)
@@ -867,30 +720,12 @@ namespace WeChatWASM
             this.setData("autoAdaptScreen", CompileOptions.autoAdaptScreen);
             this.setData("showMonitorSuggestModal", CompileOptions.showMonitorSuggestModal);
             this.setData("enableProfileStats", CompileOptions.enableProfileStats);
-            this.setData("enableGameDataReporter", CompileOptions.enableGameDataReporter);
             this.setData("enableRenderAnalysis", CompileOptions.enableRenderAnalysis);
             this.setData("brotliMT", CompileOptions.brotliMT);
 #if UNITY_6000_0_OR_NEWER
             this.setData("enableWasm2023", CompileOptions.enableWasm2023);
 #endif      
             this.setData("enablePerfAnalysis", CompileOptions.enablePerfAnalysis);
-
-            // ===== 多线程设置 =====
-            this.setData("enableAudioWorker", CompileOptions.enableAudioWorker);
-            this.setData("enableNetworkWorker", CompileOptions.enableNetworkWorker);
-            this.setData("enableTCPWorker", CompileOptions.enableTCPWorker);
-            this.setData("enableUDPWorker", CompileOptions.enableUDPWorker);
-            // WebSocket worker 尚未实现，UI 固定不可选且强制为 false（防止历史配置残留）
-            this.setData("enableWebSocketWorker", false);
-            this.setData("tcpSabMaxIdle", CompileOptions.tcpSabMaxIdle.ToString());
-            this.setData("tcpSendRingKB", CompileOptions.tcpSendRingKB.ToString());
-            this.setData("tcpRecvRingKB", CompileOptions.tcpRecvRingKB.ToString());
-            this.setData("udpSabMaxIdle", CompileOptions.udpSabMaxIdle.ToString());
-            this.setData("udpSendRingKB", CompileOptions.udpSendRingKB.ToString());
-            this.setData("udpRecvRingKB", CompileOptions.udpRecvRingKB.ToString());
-            this.setData("wsSabMaxIdle", CompileOptions.wsSabMaxIdle.ToString());
-            this.setData("wsSendRingKB", CompileOptions.wsSendRingKB.ToString());
-            this.setData("wsRecvRingKB", CompileOptions.wsRecvRingKB.ToString());
         }
 
         private void loadFontOptionsData(FontOptions FontOptions)
@@ -983,6 +818,7 @@ namespace WeChatWASM
             ProjectConf.loadingBarWidth = int.Parse(this.getDataInput("loadingBarWidth"));
             ProjectConf.needCheckUpdate = this.getDataCheckbox("needCheckUpdate");
             ProjectConf.disableHighPerformanceFallback = this.getDataCheckbox("disableHighPerformanceFallback");
+            ProjectConf.EnablePCHighPerformance = this.getDataCheckbox("enablePCHighPerformance");
         }
 
         private void saveSDKOptionsData(SDKOptions SDKOptions)
@@ -1018,40 +854,12 @@ namespace WeChatWASM
             CompileOptions.autoAdaptScreen = this.getDataCheckbox("autoAdaptScreen");
             CompileOptions.showMonitorSuggestModal = this.getDataCheckbox("showMonitorSuggestModal");
             CompileOptions.enableProfileStats = this.getDataCheckbox("enableProfileStats");
-            CompileOptions.enableGameDataReporter = this.getDataCheckbox("enableGameDataReporter");
             CompileOptions.enableRenderAnalysis = this.getDataCheckbox("enableRenderAnalysis");
             CompileOptions.brotliMT = this.getDataCheckbox("brotliMT");
 #if UNITY_6000_0_OR_NEWER
             CompileOptions.enableWasm2023 = this.getDataCheckbox("enableWasm2023");
 #endif
             CompileOptions.enablePerfAnalysis = this.getDataCheckbox("enablePerfAnalysis");
-
-            // ===== 多线程设置 =====
-            CompileOptions.enableAudioWorker = this.getDataCheckbox("enableAudioWorker");
-            CompileOptions.enableNetworkWorker = this.getDataCheckbox("enableNetworkWorker");
-            CompileOptions.enableTCPWorker = this.getDataCheckbox("enableTCPWorker");
-            CompileOptions.enableUDPWorker = this.getDataCheckbox("enableUDPWorker");
-            CompileOptions.enableWebSocketWorker = this.getDataCheckbox("enableWebSocketWorker");
-            // SAB 池上限 0~64；Ring 容量 16KB~16MB（过小无法容纳单条记录，过大浪费内存）
-            CompileOptions.tcpSabMaxIdle = ParseIntOrDefault(this.getDataInput("tcpSabMaxIdle"), 3, 0, 64);
-            CompileOptions.tcpSendRingKB = ParseIntOrDefault(this.getDataInput("tcpSendRingKB"), 1024, 16, 16384);
-            CompileOptions.tcpRecvRingKB = ParseIntOrDefault(this.getDataInput("tcpRecvRingKB"), 1024, 16, 16384);
-            CompileOptions.udpSabMaxIdle = ParseIntOrDefault(this.getDataInput("udpSabMaxIdle"), 3, 0, 64);
-            CompileOptions.udpSendRingKB = ParseIntOrDefault(this.getDataInput("udpSendRingKB"), 256, 16, 16384);
-            CompileOptions.udpRecvRingKB = ParseIntOrDefault(this.getDataInput("udpRecvRingKB"), 256, 16, 16384);
-            CompileOptions.wsSabMaxIdle = ParseIntOrDefault(this.getDataInput("wsSabMaxIdle"), 3, 0, 64);
-            CompileOptions.wsSendRingKB = ParseIntOrDefault(this.getDataInput("wsSendRingKB"), 512, 16, 16384);
-            CompileOptions.wsRecvRingKB = ParseIntOrDefault(this.getDataInput("wsRecvRingKB"), 512, 16, 16384);
-        }
-
-        private static int ParseIntOrDefault(string s, int defaultValue, int minValue = int.MinValue, int maxValue = int.MaxValue)
-        {
-            if (string.IsNullOrEmpty(s)) return defaultValue;
-            int v;
-            if (!int.TryParse(s, out v)) return defaultValue;
-            if (v < minValue) return minValue;
-            if (v > maxValue) return maxValue;
-            return v;
         }
 
         private void saveFontOptionsData(FontOptions FontOptions)
@@ -1105,6 +913,7 @@ namespace WeChatWASM
             _ProjectConf.loadingBarWidth = ProjectConf.FindPropertyRelative("loadingBarWidth").intValue;
             _ProjectConf.needCheckUpdate = ProjectConf.FindPropertyRelative("needCheckUpdate").boolValue;
             _ProjectConf.disableHighPerformanceFallback = ProjectConf.FindPropertyRelative("disableHighPerformanceFallback").boolValue;
+            _ProjectConf.EnablePCHighPerformance = ProjectConf.FindPropertyRelative("EnablePCHighPerformance").boolValue;
         }
         private void serializeProjectConf(WXProjectConf _ProjectConf, SerializedProperty ProjectConf)
         {
@@ -1134,6 +943,7 @@ namespace WeChatWASM
             ProjectConf.FindPropertyRelative("loadingBarWidth").intValue = _ProjectConf.loadingBarWidth;
             ProjectConf.FindPropertyRelative("needCheckUpdate").boolValue = _ProjectConf.needCheckUpdate;
             ProjectConf.FindPropertyRelative("disableHighPerformanceFallback").boolValue = _ProjectConf.disableHighPerformanceFallback;
+            ProjectConf.FindPropertyRelative("EnablePCHighPerformance").boolValue = _ProjectConf.EnablePCHighPerformance;
 
             //miniGameProperty.FindPropertyRelative("m_AutomaticFillInstantGame").boolValue = getDataCheckbox("m_AutomaticFillInstantGame");
 
@@ -1175,29 +985,12 @@ namespace WeChatWASM
             _CompileOptions.autoAdaptScreen = CompileOptions.FindPropertyRelative("autoAdaptScreen").boolValue;
             _CompileOptions.showMonitorSuggestModal = CompileOptions.FindPropertyRelative("showMonitorSuggestModal").boolValue;
             _CompileOptions.enableProfileStats = CompileOptions.FindPropertyRelative("enableProfileStats").boolValue;
-            _CompileOptions.enableGameDataReporter = CompileOptions.FindPropertyRelative("enableGameDataReporter").boolValue;
             _CompileOptions.enableRenderAnalysis = CompileOptions.FindPropertyRelative("enableRenderAnalysis").boolValue;
             _CompileOptions.brotliMT = CompileOptions.FindPropertyRelative("brotliMT").boolValue;
 #if UNITY_6000_0_OR_NEWER
             _CompileOptions.enableWasm2023 = CompileOptions.FindPropertyRelative("enableWasm2023").boolValue;
 #endif
             _CompileOptions.enablePerfAnalysis = CompileOptions.FindPropertyRelative("enablePerfAnalysis").boolValue;
-
-            // ===== 多线程设置 =====
-            _CompileOptions.enableAudioWorker = CompileOptions.FindPropertyRelative("enableAudioWorker").boolValue;
-            _CompileOptions.enableNetworkWorker = CompileOptions.FindPropertyRelative("enableNetworkWorker").boolValue;
-            _CompileOptions.enableTCPWorker = CompileOptions.FindPropertyRelative("enableTCPWorker").boolValue;
-            _CompileOptions.enableUDPWorker = CompileOptions.FindPropertyRelative("enableUDPWorker").boolValue;
-            _CompileOptions.enableWebSocketWorker = CompileOptions.FindPropertyRelative("enableWebSocketWorker").boolValue;
-            _CompileOptions.tcpSabMaxIdle = CompileOptions.FindPropertyRelative("tcpSabMaxIdle").intValue;
-            _CompileOptions.tcpSendRingKB = CompileOptions.FindPropertyRelative("tcpSendRingKB").intValue;
-            _CompileOptions.tcpRecvRingKB = CompileOptions.FindPropertyRelative("tcpRecvRingKB").intValue;
-            _CompileOptions.udpSabMaxIdle = CompileOptions.FindPropertyRelative("udpSabMaxIdle").intValue;
-            _CompileOptions.udpSendRingKB = CompileOptions.FindPropertyRelative("udpSendRingKB").intValue;
-            _CompileOptions.udpRecvRingKB = CompileOptions.FindPropertyRelative("udpRecvRingKB").intValue;
-            _CompileOptions.wsSabMaxIdle = CompileOptions.FindPropertyRelative("wsSabMaxIdle").intValue;
-            _CompileOptions.wsSendRingKB = CompileOptions.FindPropertyRelative("wsSendRingKB").intValue;
-            _CompileOptions.wsRecvRingKB = CompileOptions.FindPropertyRelative("wsRecvRingKB").intValue;
         }
         private void serializeCompileOptions(CompileOptions _CompileOptions, SerializedProperty CompileOptions)
         {
@@ -1219,25 +1012,8 @@ namespace WeChatWASM
             CompileOptions.FindPropertyRelative("autoAdaptScreen").boolValue = _CompileOptions.autoAdaptScreen;
             CompileOptions.FindPropertyRelative("showMonitorSuggestModal").boolValue = _CompileOptions.showMonitorSuggestModal;
             CompileOptions.FindPropertyRelative("enableProfileStats").boolValue = _CompileOptions.enableProfileStats;
-            CompileOptions.FindPropertyRelative("enableGameDataReporter").boolValue = _CompileOptions.enableGameDataReporter;
             CompileOptions.FindPropertyRelative("enableRenderAnalysis").boolValue = _CompileOptions.enableRenderAnalysis;
             CompileOptions.FindPropertyRelative("brotliMT").boolValue = _CompileOptions.brotliMT;
-
-            // ===== 多线程设置 =====
-            CompileOptions.FindPropertyRelative("enableAudioWorker").boolValue = _CompileOptions.enableAudioWorker;
-            CompileOptions.FindPropertyRelative("enableNetworkWorker").boolValue = _CompileOptions.enableNetworkWorker;
-            CompileOptions.FindPropertyRelative("enableTCPWorker").boolValue = _CompileOptions.enableTCPWorker;
-            CompileOptions.FindPropertyRelative("enableUDPWorker").boolValue = _CompileOptions.enableUDPWorker;
-            CompileOptions.FindPropertyRelative("enableWebSocketWorker").boolValue = _CompileOptions.enableWebSocketWorker;
-            CompileOptions.FindPropertyRelative("tcpSabMaxIdle").intValue = _CompileOptions.tcpSabMaxIdle;
-            CompileOptions.FindPropertyRelative("tcpSendRingKB").intValue = _CompileOptions.tcpSendRingKB;
-            CompileOptions.FindPropertyRelative("tcpRecvRingKB").intValue = _CompileOptions.tcpRecvRingKB;
-            CompileOptions.FindPropertyRelative("udpSabMaxIdle").intValue = _CompileOptions.udpSabMaxIdle;
-            CompileOptions.FindPropertyRelative("udpSendRingKB").intValue = _CompileOptions.udpSendRingKB;
-            CompileOptions.FindPropertyRelative("udpRecvRingKB").intValue = _CompileOptions.udpRecvRingKB;
-            CompileOptions.FindPropertyRelative("wsSabMaxIdle").intValue = _CompileOptions.wsSabMaxIdle;
-            CompileOptions.FindPropertyRelative("wsSendRingKB").intValue = _CompileOptions.wsSendRingKB;
-            CompileOptions.FindPropertyRelative("wsRecvRingKB").intValue = _CompileOptions.wsRecvRingKB;
 
         }
 
@@ -1505,993 +1281,6 @@ namespace WeChatWASM
             }
 
             return Path.Combine(projectRootPath, path);
-        }
-
-        /// <summary>
-        /// AHP 选项读写代理：legacy 面板读写全局 config.ProjectConf，BuildProfile 面板读写当前 profile 自己的 ProjectConf。
-        /// </summary>
-        private class AHPSettingsProxy
-        {
-            public readonly WXProjectConf Conf;
-            public readonly UnityEngine.Object DirtyTarget;
-            public readonly SerializedObject ProfileSerializedObject;
-            public readonly SerializedProperty MiniGameProperty;
-            private readonly SerializedProperty _projectConfProp;
-
-            private AHPSettingsProxy(WXProjectConf conf, UnityEngine.Object dirtyTarget,
-                SerializedObject profileSerializedObject, SerializedProperty miniGameProperty,
-                SerializedProperty projectConfProp)
-            {
-                Conf = conf;
-                DirtyTarget = dirtyTarget;
-                ProfileSerializedObject = profileSerializedObject;
-                MiniGameProperty = miniGameProperty;
-                _projectConfProp = projectConfProp;
-            }
-
-            public bool IsProfileBound { get { return _projectConfProp != null; } }
-
-            public static AHPSettingsProxy ForGlobal()
-            {
-                var globalConfig = config ?? UnityUtil.GetEditorConf();
-                if (globalConfig == null || globalConfig.ProjectConf == null)
-                    return new AHPSettingsProxy(null, globalConfig, null, null, null);
-                return new AHPSettingsProxy(globalConfig.ProjectConf, globalConfig, null, null, null);
-            }
-
-            public static AHPSettingsProxy ForProfile(SerializedObject serializedObject, SerializedProperty miniGameProperty)
-            {
-                if (serializedObject == null || miniGameProperty == null)
-                    return ForGlobal();
-
-                var projectConfProp = miniGameProperty.FindPropertyRelative("ProjectConf");
-                WXProjectConf profileConf = ResolveProfileProjectConf(serializedObject.targetObject);
-                if (profileConf == null || projectConfProp == null)
-                {
-                    Debug.LogWarning("[AHPSettings] 未能定位当前 BuildProfile 的 ProjectConf，"
-                        + "AHP 选项回退为读写全局 MiniGameConfig（多 BuildProfile 隔离失效）。");
-                    return ForGlobal();
-                }
-                return new AHPSettingsProxy(profileConf, serializedObject.targetObject,
-                    serializedObject, miniGameProperty, projectConfProp);
-            }
-
-            /// <summary>反射取 BuildProfile.miniGameSettings.ProjectConf。</summary>
-            private static WXProjectConf ResolveProfileProjectConf(UnityEngine.Object target)
-            {
-                if (target == null) return null;
-                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-                object holder = target;
-                var settingsProp = target.GetType().GetProperty("miniGameSettings", flags);
-                if (settingsProp != null)
-                {
-                    var settings = settingsProp.GetValue(target);
-                    if (settings != null) holder = settings;
-                }
-                var confField = holder.GetType().GetField("ProjectConf", flags);
-                return confField != null ? confField.GetValue(holder) as WXProjectConf : null;
-            }
-
-            public void MarkDirty()
-            {
-                if (DirtyTarget != null) EditorUtility.SetDirty(DirtyTarget);
-            }
-
-            /// <summary>把内存中的 AHP 字段同步进序列化属性。</summary>
-            public void SyncToSerialized()
-            {
-                if (_projectConfProp == null || Conf == null) return;
-                SetBool("ahpEnableExport", Conf.ahpEnableExport);
-                SetBool("ahpUseCustomEnv", Conf.ahpUseCustomEnv);
-                SetString("ahpCustomJdkPath", Conf.ahpCustomJdkPath);
-                SetString("ahpCustomSdkPath", Conf.ahpCustomSdkPath);
-                SetString("ahpCustomGradlePath", Conf.ahpCustomGradlePath);
-                SetEnum("ahpExportMode", (int)Conf.ahpExportMode);
-                SetBool("ahpUseExistingAndroidProject", Conf.ahpUseExistingAndroidProject);
-                SetEnum("ahpBuildOutput", (int)Conf.ahpBuildOutput);
-                SetString("ahpExistingAndroidProjectPath", Conf.ahpExistingAndroidProjectPath);
-                SetString("ahpExpectedMainActivityClassName", Conf.ahpExpectedMainActivityClassName);
-                SetBool("ahpCacheAndroidProject", Conf.ahpCacheAndroidProject);
-            }
-
-            private void SetBool(string name, bool value)
-            {
-                var p = _projectConfProp.FindPropertyRelative(name);
-                if (p != null) p.boolValue = value;
-            }
-
-            private void SetString(string name, string value)
-            {
-                var p = _projectConfProp.FindPropertyRelative(name);
-                if (p != null) p.stringValue = value ?? "";
-            }
-
-            private void SetEnum(string name, int value)
-            {
-                var p = _projectConfProp.FindPropertyRelative(name);
-                if (p != null) p.intValue = value;
-            }
-        }
-
-        /// <summary>
-        /// legacy 面板：全局 MiniGameConfig 中 AHP 导出开关是否已打开。
-        /// </summary>
-        private static bool IsAHPExportEnabledGlobal()
-        {
-            var globalConfig = config ?? UnityUtil.GetEditorConf();
-            return globalConfig != null && globalConfig.ProjectConf != null && globalConfig.ProjectConf.ahpEnableExport;
-        }
-
-        /// <summary>
-        /// BuildProfile 面板：当前 profile 的 ProjectConf 中 AHP 导出开关是否已打开。
-        /// 读不到 profile 属性时回退到全局配置，避免误隐藏。
-        /// </summary>
-        private static bool IsAHPExportEnabledProfile(SerializedObject serializedObject, SerializedProperty miniGameProperty)
-        {
-            if (serializedObject == null || miniGameProperty == null) return IsAHPExportEnabledGlobal();
-
-            var projectConfProp = miniGameProperty.FindPropertyRelative("ProjectConf");
-            if (projectConfProp == null) return IsAHPExportEnabledGlobal();
-
-            var enabledProp = projectConfProp.FindPropertyRelative("ahpEnableExport");
-            if (enabledProp == null) return IsAHPExportEnabledGlobal();
-
-            return enabledProp.boolValue;
-        }
-
-        private void OnSettingAHPOptions(AHPSettingsProxy ahp)
-        {
-            if (ahp == null || ahp.Conf == null)
-            {
-                EditorGUILayout.HelpBox("AHP 配置不可用：未能定位当前面板对应的 ProjectConf。", MessageType.Warning);
-                return;
-            }
-
-            // 所有 AHP 字段读写都走 ahpConf，不直接触碰全局 config
-            WXProjectConf ahpConf = ahp.Conf;
-
-            // 启用 AHP 导出 checkbox
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            GUILayout.Label("启用 AHP 导出", GUILayout.Width(140));
-            ahpConf.ahpEnableExport = EditorGUILayout.Toggle(ahpConf.ahpEnableExport);
-            EditorGUILayout.LabelField(string.Empty);
-            GUILayout.EndHorizontal();
-
-            if (!ahpConf.ahpEnableExport)
-            {
-                ahp.MarkDirty();
-                ahp.SyncToSerialized();
-                return;
-            }
-
-            // 延迟初始化，检测环境配置是否变更。
-            string currentJdkRoot = ahpResolvedJdkPath;
-            if (ahpInitialized && currentJdkRoot != ahpLastJdkRootPath)
-            {
-                ahpInitialized = false;
-            }
-            if (ahpInitialized && ahpConf.ahpUseCustomEnv)
-            {
-                string snapshot = (ahpConf.ahpCustomJdkPath ?? "") + "|"
-                    + (ahpConf.ahpCustomSdkPath ?? "") + "|"
-                    + (ahpConf.ahpCustomGradlePath ?? "");
-                if (snapshot != ahpLastEnvSnapshot)
-                {
-                    ahpInitialized = false;
-                }
-            }
-            if (!ahpInitialized)
-            {
-                InitAHPSettings(ahp);
-                ahpInitialized = true;
-                ahpLastJdkRootPath = ahpResolvedJdkPath;
-                ahpLastEnvSnapshot = ahpConf.ahpUseCustomEnv
-                    ? (ahpConf.ahpCustomJdkPath ?? "") + "|"
-                        + (ahpConf.ahpCustomSdkPath ?? "") + "|"
-                        + (ahpConf.ahpCustomGradlePath ?? "")
-                    : "";
-            }
-
-            EditorGUILayout.Space(5);
-
-            // Android 环境信息切换（Unity / 自定义）
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            string[] ahpEnvModeLabels = new string[] { "Unity Android 环境信息", "自定义 Android 环境信息" };
-            int prevEnvMode = ahpConf.ahpUseCustomEnv ? 1 : 0;
-            int nextEnvMode = EditorGUILayout.Popup(prevEnvMode, ahpEnvModeLabels, GUILayout.Width(220));
-            EditorGUILayout.LabelField(string.Empty);
-            if (nextEnvMode != prevEnvMode)
-            {
-                ahpConf.ahpUseCustomEnv = nextEnvMode == 1;
-                ahp.MarkDirty();
-                ahpInitialized = false;
-                InitAHPSettings(ahp);
-                ahpInitialized = true;
-                ahpLastJdkRootPath = ahpResolvedJdkPath;
-                ahpLastEnvSnapshot = ahpConf.ahpUseCustomEnv
-                    ? (ahpConf.ahpCustomJdkPath ?? "") + "|"
-                        + (ahpConf.ahpCustomSdkPath ?? "") + "|"
-                        + (ahpConf.ahpCustomGradlePath ?? "")
-                    : "";
-            }
-            GUILayout.EndHorizontal();
-
-            bool useCustomEnv = ahpConf.ahpUseCustomEnv;
-
-            if (useCustomEnv)
-            {
-                string customJdkPath = (ahpConf.ahpCustomJdkPath ?? "").Trim();
-                string jdkSummary;
-                if (string.IsNullOrEmpty(customJdkPath))
-                {
-                    jdkSummary = "默认跟随 Unity Android 环境信息";
-                }
-                else if (!Directory.Exists(customJdkPath))
-                {
-                    jdkSummary = "路径无效，按 Unity 环境处理";
-                }
-                else if (!AHPPathUtils.IsValidJdkRoot(customJdkPath))
-                {
-                    jdkSummary = "路径无效，按 Unity 环境处理";
-                }
-                else if (!ahpCustomJdkEffective)
-                {
-                    jdkSummary = "";
-                }
-                else
-                {
-                    jdkSummary = string.IsNullOrEmpty(ahpJavaVersion)
-                        ? "custom 已生效（最高优先级）"
-                        : ahpJavaVersion;
-                }
-
-                DrawEnvPathRow("Java Home", ahpConf.ahpCustomJdkPath, true,
-                    jdkSummary,
-                    "选择 JDK 目录", (path) =>
-                    {
-                        ahpConf.ahpCustomJdkPath = path.Trim();
-                        ahp.MarkDirty();
-                        ahpInitialized = false;
-                    });
-
-                string customSdkPath = (ahpConf.ahpCustomSdkPath ?? "").Trim();
-                string sdkSummary;
-                if (string.IsNullOrEmpty(customSdkPath))
-                {
-                    sdkSummary = "默认跟随 Unity Android 环境信息";
-                }
-                else if (!Directory.Exists(customSdkPath))
-                {
-                    sdkSummary = "路径无效，按 Unity 环境处理";
-                }
-                else if (!ahpCustomSdkEffective)
-                {
-                    sdkSummary = "";
-                }
-                else if (ahpSdkValid)
-                {
-                    var parts = new List<string>();
-                    if (ahpBuildToolsFound) parts.Add("build-tools: " + ahpBuildToolsVersion);
-                    if (ahpPlatformsFound) parts.Add("target: " + ahpPlatformsVersion);
-                    string detail = string.Join("  |  ", parts.ToArray());
-                    sdkSummary = string.IsNullOrEmpty(detail)
-                        ? "custom 已生效（最高优先级）"
-                        : "custom 已生效（最高优先级） | " + detail;
-                }
-                else
-                {
-                    sdkSummary = "路径无效或未配置";
-                }
-
-                DrawEnvPathRow("Android SDK", ahpConf.ahpCustomSdkPath, true,
-                    sdkSummary,
-                    "选择 Android SDK 目录", (path) =>
-                    {
-                        ahpConf.ahpCustomSdkPath = path.Trim();
-                        ahp.MarkDirty();
-                        ahpInitialized = false;
-                    });
-
-                string customGradlePath = (ahpConf.ahpCustomGradlePath ?? "").Trim();
-                string gradleSummary;
-                if (string.IsNullOrEmpty(customGradlePath))
-                {
-                    gradleSummary = "默认跟随 Unity Android 环境信息";
-                }
-                else if (ahpCustomGradleEffective)
-                {
-                    gradleSummary = "custom 已生效（最高优先级）";
-                }
-                else if (ahpCustomGradleSkipReason == "same-as-unity")
-                {
-                    gradleSummary = "";
-                }
-                else if (ahpCustomGradleSkipReason == "invalid")
-                {
-                    gradleSummary = "路径无效，按 Unity 环境处理";
-                }
-                else
-                {
-                    gradleSummary = ahpGradleValid ? "已就绪（按 Unity 环境处理）" : "路径无效或未配置";
-                }
-                DrawEnvPathRow("Gradle", ahpConf.ahpCustomGradlePath, true,
-                    gradleSummary,
-                    "选择 Gradle 目录", (path) =>
-                    {
-                        ahpConf.ahpCustomGradlePath = path.Trim();
-                        ahp.MarkDirty();
-                        ahpInitialized = false;
-                    });
-            }
-            else
-            {
-                // Unity 环境信息：只读展示，由 Unity Preferences → External Tools 统一配置。
-                string displayJdkPath = ahpResolvedJdkPath;
-                string displaySdkPath = ahpResolvedSdkPath;
-                string displayGradlePath = ahpResolvedGradleSource;
-
-                DrawEnvPathRow("Java Home", displayJdkPath, false,
-                    ahpJavaVersion,
-                    "选择 JDK 目录", null,
-                    true,
-                    () => RevealPathInFinder(displayJdkPath));
-
-                string sdkSummary = "";
-                if (ahpSdkValid)
-                {
-                    var parts = new List<string>();
-                    if (ahpBuildToolsFound) parts.Add("build-tools: " + ahpBuildToolsVersion);
-                    if (ahpPlatformsFound) parts.Add("target: " + ahpPlatformsVersion);
-                    sdkSummary = string.Join("  |  ", parts.ToArray());
-                }
-                DrawEnvPathRow("Android SDK", displaySdkPath, false,
-                    ahpSdkValid ? sdkSummary : "路径无效或未配置",
-                    "选择 Android SDK 目录", null,
-                    true,
-                    () => RevealPathInFinder(displaySdkPath));
-
-                DrawEnvPathRow("Gradle", displayGradlePath, false,
-                    ahpGradleValid ? "已就绪" : "无可用 Gradle 来源（Unity 自带 / SDK 内置均未找到）",
-                    "选择 Gradle 目录", null,
-                    true,
-                    () => RevealPathInFinder(ahpUnityGradlePath));
-            }
-
-            EditorGUILayout.Space(5);
-
-            // ─── 导出模式下拉菜单 ───
-            string[] ahpExportModeLabels = new string[] { "从 Unity 工程导出", "从已有 Android 工程导出" };
-            GUILayout.BeginHorizontal();
-            GUILayout.Space(10);
-            GUILayout.Label("导出模式", GUILayout.Width(140));
-            AHPExportMode prevExportMode = ahpConf.ahpExportMode;
-            ahpConf.ahpExportMode = (AHPExportMode)EditorGUILayout.Popup(
-                GUIContent.none, (int)ahpConf.ahpExportMode, ahpExportModeLabels);
-            GUILayout.Space(10);
-            GUILayout.EndHorizontal();
-
-            // 同步 ahpUseExistingAndroidProject 以保持运行时逻辑兼容
-            ahpConf.ahpUseExistingAndroidProject =
-                ahpConf.ahpExportMode == AHPExportMode.FromExistingAndroidProject;
-
-            if (prevExportMode != ahpConf.ahpExportMode)
-            {
-                ahp.MarkDirty();
-            }
-
-            // ─── 构建产物类型下拉菜单 ───
-            string[] ahpBuildOutputLabels = new string[] { "wxapkg（微信插件包）", "AAB（Bundle，需自行解压出 apk 作为微信插件包）" };
-            GUILayout.BeginHorizontal();
-            GUILayout.Space(10);
-            GUILayout.Label("构建产物", GUILayout.Width(140));
-            AHPBuildOutput prevBuildOutput = ahpConf.ahpBuildOutput;
-            ahpConf.ahpBuildOutput = (AHPBuildOutput)EditorGUILayout.Popup(
-                GUIContent.none, (int)ahpConf.ahpBuildOutput, ahpBuildOutputLabels);
-            GUILayout.Space(10);
-            GUILayout.EndHorizontal();
-            if (prevBuildOutput != ahpConf.ahpBuildOutput)
-            {
-                ahp.MarkDirty();
-            }
-
-            EditorGUILayout.Space(5);
-
-            // ─── 切页内容：FromExistingAndroidProject 显示路径选择 ───
-            if (ahpConf.ahpExportMode == AHPExportMode.FromExistingAndroidProject)
-            {
-                GUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-                GUILayout.Label("Android 工程路径", GUILayout.Width(140));
-                var newPath = GUILayout.TextField(
-                    ahpConf.ahpExistingAndroidProjectPath,
-                    GUILayout.ExpandWidth(true));
-                if (newPath != ahpConf.ahpExistingAndroidProjectPath)
-                {
-                    ahpConf.ahpExistingAndroidProjectPath = newPath.Trim();
-                    ahp.MarkDirty();
-                }
-                if (GUILayout.Button("打开", GUILayout.Width(40)))
-                {
-                    if (!string.IsNullOrEmpty(ahpConf.ahpExistingAndroidProjectPath.Trim()))
-                        EditorUtility.RevealInFinder(ahpConf.ahpExistingAndroidProjectPath);
-                    GUIUtility.ExitGUI();
-                }
-                if (GUILayout.Button("选择", GUILayout.Width(40)))
-                {
-                    var path = EditorUtility.OpenFolderPanel("选择已有 Android 工程目录", "", "");
-                    if (!string.IsNullOrEmpty(path))
-                    {
-                        ahpConf.ahpExistingAndroidProjectPath = path;
-                        ahp.MarkDirty();
-                    }
-                    GUIUtility.ExitGUI();
-                }
-                GUILayout.EndHorizontal();
-            }
-
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            GUILayout.Label("入口 Activity", GUILayout.Width(140));
-            string expectedActivity = ahpConf.ahpExpectedMainActivityClassName ?? string.Empty;
-            string nextExpectedActivity = EditorGUILayout.TextField(expectedActivity);
-            if (!string.Equals(nextExpectedActivity, ahpConf.ahpExpectedMainActivityClassName,
-                StringComparison.Ordinal))
-            {
-                ahpConf.ahpExpectedMainActivityClassName = nextExpectedActivity.Trim();
-                ahp.MarkDirty();
-            }
-            GUILayout.EndHorizontal();
-
-            EditorGUILayout.Space(10);
-
-            // ─── 调试选项：缓存中间产物，便于排查问题 ───
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            GUILayout.Label("缓存 Gradle", GUILayout.Width(140));
-            ahpConf.ahpCacheAndroidProject = EditorGUILayout.Toggle(ahpConf.ahpCacheAndroidProject);
-            EditorGUILayout.LabelField("构建后保留 Gradle 中间工程，方便排错");
-            GUILayout.EndHorizontal();
-
-            EditorGUILayout.Space(10);
-
-            // 仅导出 AHP 按钮（跳过 WebGL 构建，用于已有 WebGL 产物时单独重新构建 AHP 包）
-            GUILayout.BeginHorizontal();
-            GUILayout.Space(10);
-            string ahpExportBtnLabel = ahpConf.ahpBuildOutput == AHPBuildOutput.Bundle
-                ? "仅导出 AHP aab 包（跳过 WebGL）"
-                : "仅导出 AHP wxapkg 包（跳过 WebGL）";
-            if (GUILayout.Button(ahpExportBtnLabel, GUILayout.Height(25)))
-            {
-                ExportAHPGame(ahp);
-                GUIUtility.ExitGUI();
-            }
-            GUILayout.Space(10);
-            GUILayout.EndHorizontal();
-
-            EditorGUILayout.Space(10);
-
-            // 部署到真机折叠区（暂从 UI 屏蔽，保留实现待后续恢复）
-            // OnSettingAHPDeploy();
-
-            ahp.MarkDirty();
-            ahp.SyncToSerialized();
-        }
-
-        private void InitAHPSettings(AHPSettingsProxy ahp)
-        {
-            if (ahp == null || ahp.Conf == null)
-                return;
-
-            WXProjectConf ahpConf = ahp.Conf;
-            bool useCustomEnv = ahpConf.ahpUseCustomEnv;
-
-            // 先解析 Unity Android 环境基线（用于 custom 默认值与有效覆盖判断）。
-            ahpUnityJdkPath = AHPPathUtils.ResolveJdkRoot(
-                out string unityJdkSource,
-                out string unityJdkMissLog);
-            ahpUnitySdkPath = AHPPathUtils.ResolveAndroidToolchain(
-                AHPPathUtils.AndroidToolchain.SDK,
-                null,
-                AndroidToolsSettingsProxy.SdkRootPath,
-                "ANDROID_SDK_ROOT",
-                out string unitySdkSource);
-            AHPProjectBuilder.TryResolveUnityGradleCommandForSettings(
-                out ahpUnityGradlePath,
-                out string unityGradleSource);
-
-            // custom 默认值：跟随 Unity Android 环境信息（首次/空值场景）。
-            if (useCustomEnv)
-                EnsureAHPDefaultCustomPathsFromUnity(ahp);
-
-            string customJdkPath = useCustomEnv ? (ahpConf.ahpCustomJdkPath ?? "").Trim() : "";
-            string customSdkPath = useCustomEnv ? (ahpConf.ahpCustomSdkPath ?? "").Trim() : "";
-            string customGradlePath = useCustomEnv ? (ahpConf.ahpCustomGradlePath ?? "").Trim() : "";
-
-            // custom 有效判断：存在且不等于 Unity 环境信息。
-            ahpCustomJdkEffective = useCustomEnv
-                && AHPPathUtils.IsEffectiveCustomJdk(customJdkPath, ahpUnityJdkPath);
-            ahpCustomSdkEffective = useCustomEnv
-                && AHPPathUtils.IsEffectiveCustomDirectory(customSdkPath, ahpUnitySdkPath);
-
-            ahpCustomGradleEffective = false;
-            ahpCustomGradleSkipReason = "";
-
-            // JDK：仅当 custom 有效时作为最高优先级，否则按 Unity 环境基线。
-            string jdkRootPath = ahpCustomJdkEffective ? customJdkPath : ahpUnityJdkPath;
-            ahpResolvedJdkPath = jdkRootPath ?? "";
-            if (!string.IsNullOrEmpty(jdkRootPath) && Directory.Exists(jdkRootPath))
-            {
-                ahpJavaPath = AHPPathUtils.GetJavaExecutablePath(jdkRootPath);
-                ahpJavaVersion = File.Exists(ahpJavaPath) ? "" : "未找到 java 可执行文件";
-            }
-            else
-            {
-                ahpJavaPath = "";
-                ahpJavaVersion = useCustomEnv
-                    ? "未找到 JDK（custom / AndroidExternalToolsSettings / env JAVA_HOME / Unity 自带 OpenJDK 均不可用）"
-                    : "未找到 JDK（AndroidExternalToolsSettings / env JAVA_HOME / Unity 自带 OpenJDK 均不可用）";
-            }
-
-            // Validate SDK path and sub-directories
-            string sdkPath = ahpCustomSdkEffective ? customSdkPath : ahpUnitySdkPath;
-            ahpResolvedSdkPath = sdkPath ?? "";
-            ahpSdkValid = !string.IsNullOrEmpty(sdkPath) && Directory.Exists(sdkPath);
-
-            if (ahpSdkValid)
-            {
-                // Check build-tools (aapt, etc.)
-                string buildToolsDir = Path.Combine(sdkPath, "build-tools");
-                ahpBuildToolsFound = false;
-                ahpBuildToolsVersion = "";
-                if (Directory.Exists(buildToolsDir))
-                {
-                    var btDirs = Directory.GetDirectories(buildToolsDir);
-                    if (btDirs.Length > 0)
-                    {
-                        ahpBuildToolsFound = true;
-                        // Pick the latest version directory name
-                        Array.Sort(btDirs);
-                        ahpBuildToolsVersion = Path.GetFileName(btDirs[btDirs.Length - 1]);
-                    }
-                }
-
-                // Check platforms/android-* (target API)
-                string platformsDir = Path.Combine(sdkPath, "platforms");
-                ahpPlatformsFound = false;
-                ahpPlatformsVersion = "";
-                if (Directory.Exists(platformsDir))
-                {
-                    var platDirs = Directory.GetDirectories(platformsDir, "android-*");
-                    if (platDirs.Length > 0)
-                    {
-                        ahpPlatformsFound = true;
-                        Array.Sort(platDirs);
-                        ahpPlatformsVersion = Path.GetFileName(platDirs[platDirs.Length - 1]);
-                    }
-                }
-            }
-            else
-            {
-                ahpBuildToolsFound = false;
-                ahpBuildToolsVersion = "";
-                ahpPlatformsFound = false;
-                ahpPlatformsVersion = "";
-            }
-
-            // Validate Gradle path.
-            if (useCustomEnv)
-            {
-                ahpCustomGradleEffective = AHPProjectBuilder.TryResolveEffectiveCustomGradleForSettings(
-                    customGradlePath,
-                    ahpUnityGradlePath,
-                    out string customGradleCommand,
-                    out string customGradleSource,
-                    out string skipReason);
-                ahpCustomGradleSkipReason = skipReason ?? "";
-
-                if (ahpCustomGradleEffective)
-                {
-                    ahpGradleValid = true;
-                    ahpResolvedGradleSource = customGradleSource + ": " + customGradleCommand;
-                }
-                else
-                {
-                    ahpGradleValid = AHPProjectBuilder.IsGradleSourceAvailableForSettings(out string fallbackGradleSource);
-                    ahpResolvedGradleSource = fallbackGradleSource ?? "";
-                }
-            }
-            else
-            {
-                // Gradle 来源链：反映构建期真实来源（Unity 内置 gradle 可执行 / AHP SDK offline dist），
-                // 而非仅 AndroidExternalToolsSettings.gradlePath——后者常为空但构建仍可成功。
-                ahpGradleValid = AHPProjectBuilder.IsGradleSourceAvailableForSettings(out string gradleSource);
-                ahpResolvedGradleSource = gradleSource ?? "";
-            }
-
-            string resolvedJdkSource = ahpCustomJdkEffective ? "custom" : unityJdkSource;
-            string resolvedSdkSource = ahpCustomSdkEffective ? "custom" : unitySdkSource;
-            Debug.Log("[AHPSettings][ENV] mode=" + (useCustomEnv ? "custom" : "unity")
-                + ", JDK source=" + (string.IsNullOrEmpty(resolvedJdkSource) ? "none" : resolvedJdkSource)
-                + ", root='" + ahpResolvedJdkPath
-                + "', java='" + ahpJavaPath
-                + "', valid=" + (!string.IsNullOrEmpty(ahpJavaPath) && File.Exists(ahpJavaPath))
-                + (string.IsNullOrEmpty(unityJdkMissLog) ? "" : ", fallbackSkipped='" + unityJdkMissLog + "'"));
-            Debug.Log("[AHPSettings][ENV] Android SDK source="
-                + (string.IsNullOrEmpty(resolvedSdkSource) ? "none" : resolvedSdkSource)
-                + ", root='" + ahpResolvedSdkPath
-                + "', valid=" + ahpSdkValid
-                + ", buildTools=" + (ahpBuildToolsFound ? ahpBuildToolsVersion : "none")
-                + ", platform=" + (ahpPlatformsFound ? ahpPlatformsVersion : "none"));
-            Debug.Log("[AHPSettings][ENV] Gradle source/path='"
-                + (string.IsNullOrEmpty(ahpResolvedGradleSource) ? "none" : ahpResolvedGradleSource)
-                + "', valid=" + ahpGradleValid
-                + ", customEffective=" + ahpCustomGradleEffective
-                + ", unityBaseline='" + (string.IsNullOrEmpty(unityGradleSource) ? "none" : unityGradleSource)
-                + "'");
-
-            // 异步扫描 ADB 设备（真机部署入口已从 UI 屏蔽，暂不扫描）
-            // _ = AHPRefreshDevices();
-        }
-
-        private void EnsureAHPDefaultCustomPathsFromUnity(AHPSettingsProxy ahp)
-        {
-            if (ahp == null || ahp.Conf == null)
-                return;
-
-            WXProjectConf ahpConf = ahp.Conf;
-
-            string unityJdk = ahpUnityJdkPath;
-            if (string.IsNullOrEmpty(unityJdk))
-                unityJdk = AHPPathUtils.ResolveJdkRoot(out _, out _);
-
-            string unitySdk = ahpUnitySdkPath;
-            if (string.IsNullOrEmpty(unitySdk))
-            {
-                unitySdk = AHPPathUtils.ResolveAndroidToolchain(
-                    AHPPathUtils.AndroidToolchain.SDK,
-                    null,
-                    AndroidToolsSettingsProxy.SdkRootPath,
-                    "ANDROID_SDK_ROOT");
-            }
-
-            string unityGradle = ahpUnityGradlePath;
-            if (string.IsNullOrEmpty(unityGradle))
-                AHPProjectBuilder.TryResolveUnityGradleCommandForSettings(out unityGradle, out _);
-
-            bool changed = false;
-            if (string.IsNullOrWhiteSpace(ahpConf.ahpCustomJdkPath) && !string.IsNullOrEmpty(unityJdk))
-            {
-                ahpConf.ahpCustomJdkPath = unityJdk;
-                changed = true;
-            }
-            if (string.IsNullOrWhiteSpace(ahpConf.ahpCustomSdkPath) && !string.IsNullOrEmpty(unitySdk))
-            {
-                ahpConf.ahpCustomSdkPath = unitySdk;
-                changed = true;
-            }
-            if (string.IsNullOrWhiteSpace(ahpConf.ahpCustomGradlePath) && !string.IsNullOrEmpty(unityGradle))
-            {
-                ahpConf.ahpCustomGradlePath = unityGradle;
-                changed = true;
-            }
-
-            if (changed)
-                ahp.MarkDirty();
-        }
-
-        /// <summary>
-        /// Draw an environment path row: label + readonly path TextField + optional "..." picker button.
-        /// Below the path, shows a summary info line (e.g. Java version, SDK tools version).
-        /// </summary>
-        private void DrawEnvPathRow(string label, string path, bool editable, string infoText,
-            string folderPanelTitle, System.Action<string> onPathSelected,
-            bool showBrowseButton = false, System.Action onReadonlyBrowse = null)
-        {
-            // Path row
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            GUILayout.Label(label, GUILayout.Width(140));
-            GUI.enabled = false;
-            bool hasBrowseButton = editable || showBrowseButton;
-            float textFieldWidth = hasBrowseButton
-                ? EditorGUIUtility.currentViewWidth - 245
-                : EditorGUIUtility.currentViewWidth - 195;
-            EditorGUILayout.TextField(path ?? "", GUILayout.MaxWidth(textFieldWidth));
-            GUI.enabled = true;
-            if (hasBrowseButton)
-            {
-                if (!editable && onReadonlyBrowse == null)
-                {
-                    GUI.enabled = false;
-                }
-                if (GUILayout.Button("...", GUILayout.Width(30)))
-                {
-                    if (editable)
-                    {
-                        string selected = EditorUtility.OpenFolderPanel(folderPanelTitle, path ?? "", "");
-                        if (!string.IsNullOrEmpty(selected))
-                        {
-                            onPathSelected?.Invoke(selected);
-                        }
-                    }
-                    else
-                    {
-                        onReadonlyBrowse?.Invoke();
-                    }
-                    GUIUtility.ExitGUI();
-                }
-                GUI.enabled = true;
-            }
-            GUILayout.EndHorizontal();
-
-            // Info summary line (indented, smaller text)
-            if (!string.IsNullOrEmpty(infoText))
-            {
-                GUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-                EditorGUILayout.LabelField(string.Empty, GUILayout.Width(140));
-                GUIStyle infoStyle = new GUIStyle(EditorStyles.miniLabel);
-                infoStyle.normal.textColor = Color.gray;
-                GUILayout.Label(infoText, infoStyle);
-                GUILayout.EndHorizontal();
-            }
-        }
-
-        private void RevealPathInFinder(string rawPath)
-        {
-            string candidate = ExtractExistingPath(rawPath);
-            if (!string.IsNullOrEmpty(candidate))
-            {
-                EditorUtility.RevealInFinder(candidate);
-            }
-        }
-
-        private string ExtractExistingPath(string rawPath)
-        {
-            if (string.IsNullOrEmpty(rawPath))
-                return null;
-
-            string trimmed = rawPath.Trim();
-            if (File.Exists(trimmed) || Directory.Exists(trimmed))
-                return trimmed;
-
-            int sourceSeparator = trimmed.IndexOf(": ");
-            if (sourceSeparator >= 0 && sourceSeparator + 2 < trimmed.Length)
-            {
-                string suffixPath = trimmed.Substring(sourceSeparator + 2).Trim();
-                if (File.Exists(suffixPath) || Directory.Exists(suffixPath))
-                    return suffixPath;
-            }
-
-            string tokenPath = ExtractLeadingToken(trimmed);
-            if (!string.IsNullOrEmpty(tokenPath)
-                && (File.Exists(tokenPath) || Directory.Exists(tokenPath)))
-            {
-                return tokenPath;
-            }
-
-            return null;
-        }
-
-        private string ExtractLeadingToken(string text)
-        {
-            if (string.IsNullOrEmpty(text))
-                return null;
-
-            string trimmed = text.Trim();
-            if (trimmed.Length == 0)
-                return null;
-
-            if (trimmed[0] == '"')
-            {
-                int quoteEnd = trimmed.IndexOf('"', 1);
-                if (quoteEnd > 1)
-                    return trimmed.Substring(1, quoteEnd - 1);
-            }
-
-            int spaceIndex = trimmed.IndexOf(' ');
-            return spaceIndex > 0 ? trimmed.Substring(0, spaceIndex) : trimmed;
-        }
-
-        private void ExportAHPGame(AHPSettingsProxy ahp)
-        {
-            string appId = getDataInput("appid");
-            if (string.IsNullOrEmpty(appId))
-            {
-                EditorUtility.DisplayDialog("错误", "请在基本信息中填写游戏 AppId", "确定");
-                return;
-            }
-
-            if (string.IsNullOrEmpty(ahpJavaPath))
-            {
-                EditorUtility.DisplayDialog("错误", "未找到可用 JDK（请设置环境变量 JAVA_HOME，或确保当前 Unity 已安装 Android Build Support 自带的 OpenJDK）", "确定");
-                return;
-            }
-
-            if (ahp != null && ahp.IsProfileBound && ahp.Conf != null)
-            {
-                // BuildProfile 面板：先落到当前 profile，再临时挂到全局 config 上执行导出，结束后还原
-                ahp.SyncToSerialized();
-                saveData(ahp.ProfileSerializedObject, ahp.MiniGameProperty);
-
-                var globalConfig = UnityUtil.GetEditorConf();
-                var savedProjectConf = globalConfig.ProjectConf;
-                try
-                {
-                    globalConfig.ProjectConf = ahp.Conf;
-                    string profileZipPath = WXConvertCore.ExportAHP();
-                    if (!string.IsNullOrEmpty(profileZipPath))
-                    {
-                        ahpLocalWxapkgPath = profileZipPath;
-                    }
-                }
-                finally
-                {
-                    globalConfig.ProjectConf = savedProjectConf;
-                }
-                return;
-            }
-
-            // legacy 面板：saveData() 把 UI 字段落到 config.ProjectConf，ExportAHP 直接读
-            this.saveData();
-
-            string zipPath = WXConvertCore.ExportAHP();
-            if (!string.IsNullOrEmpty(zipPath))
-            {
-                ahpLocalWxapkgPath = zipPath;
-            }
-        }
-
-        private void OnSettingAHPDeploy()
-        {
-            ahpShowDeployOptions = EditorGUILayout.Foldout(ahpShowDeployOptions, "部署到真机");
-            if (!ahpShowDeployOptions)
-            {
-                return;
-            }
-
-            EditorGUILayout.Space(5);
-
-            // 目标设备选择
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            GUILayout.Label("目标设备", GUILayout.Width(140));
-            if (ahpDeviceIds != null && ahpDeviceIds.Count > 0)
-            {
-                ahpSelectedIndex = EditorGUILayout.Popup(ahpSelectedIndex, ahpDeviceIds.ToArray(), GUILayout.MaxWidth(EditorGUIUtility.currentViewWidth - 295));
-                if (ahpSelectedIndex >= 0 && ahpSelectedIndex < ahpDeviceIds.Count)
-                {
-                    ahpSelectedDeviceId = ahpDeviceIds[ahpSelectedIndex];
-                }
-                else
-                {
-                    ahpSelectedIndex = 0;
-                    ahpSelectedDeviceId = ahpDeviceIds[0];
-                }
-            }
-            else
-            {
-                EditorGUILayout.Popup(0, new string[] { "未检测到安卓设备" }, GUILayout.MaxWidth(EditorGUIUtility.currentViewWidth - 295));
-            }
-            if (GUILayout.Button("刷新", GUILayout.Width(60)))
-            {
-                _ = AHPRefreshDevices();
-            }
-            GUILayout.EndHorizontal();
-
-            EditorGUILayout.Space(5);
-
-            // wxapkg 路径选择
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            GUILayout.Label("wxapkg 路径", GUILayout.Width(140));
-            GUI.enabled = false;
-            ahpLocalWxapkgPath = EditorGUILayout.TextField(ahpLocalWxapkgPath, GUILayout.MaxWidth(EditorGUIUtility.currentViewWidth - 245));
-            GUI.enabled = true;
-            if (GUILayout.Button("...", GUILayout.Width(30)))
-            {
-                string path = EditorUtility.OpenFilePanel("请选择 wxapkg 路径", ahpLocalWxapkgPath, "wxapkg");
-                if (!string.IsNullOrEmpty(path))
-                {
-                    if (path.EndsWith(".wxapkg", StringComparison.OrdinalIgnoreCase))
-                    {
-                        ahpLocalWxapkgPath = path;
-                    }
-                    else
-                    {
-                        EditorUtility.DisplayDialog("错误", "请选择打包好的 wxapkg 文件", "确定");
-                    }
-                }
-                GUIUtility.ExitGUI();
-            }
-            GUILayout.EndHorizontal();
-
-            EditorGUILayout.Space(5);
-
-            // push / 清除按钮
-            GUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            if (GUILayout.Button("push 游戏包到真机", GUILayout.Height(25)))
-            {
-                AHPPushWxapkg();
-            }
-            if (GUILayout.Button("清除旧游戏包", GUILayout.Height(25)))
-            {
-                AHPClearOldWxapkg();
-            }
-            EditorGUILayout.LabelField(string.Empty, GUILayout.Width(10));
-            GUILayout.EndHorizontal();
-        }
-
-        private async Task AHPRefreshDevices()
-        {
-            ahpDeviceIds = await UnityUtil.GetConnectedDeviceIds(AHPPathUtils.GetADBPath());
-        }
-
-        private void AHPPushWxapkg()
-        {
-            if (string.IsNullOrEmpty(ahpLocalWxapkgPath))
-            {
-                EditorUtility.DisplayDialog("错误", "请选择安卓高性能小游戏路径 (plugin.wxapkg)", "确定");
-                return;
-            }
-
-            if (string.IsNullOrEmpty(ahpSelectedDeviceId))
-            {
-                EditorUtility.DisplayDialog("错误", "请选择安卓设备", "确定");
-                return;
-            }
-
-            string adbPath = AHPPathUtils.GetADBPath();
-            UnityUtil.RunCmdWithCallback(adbPath, "-s " + ahpSelectedDeviceId + " push \"" + ahpLocalWxapkgPath + "\" /sdcard/Android/data/com.tencent.mm/cache/", "", (int code, string result) =>
-            {
-                if (code == 0)
-                {
-                    Debug.Log("小游戏包已推送到设备目录下: /sdcard/Android/data/com.tencent.mm/cache/");
-                    UnityUtil.RunCmdWithCallback(adbPath, "-s " + ahpSelectedDeviceId + " shell am force-stop com.tencent.mm.minigame.host", "", (int innerCode, string innerResult) =>
-                    {
-                        // force-stop 后不再自动启动
-                    });
-                }
-                else if (code == 1)
-                {
-                    Debug.LogError("推送小游戏包失败：" + result);
-                }
-                else if (code == 2)
-                {
-                    Debug.Log("推送小游戏包：" + result);
-                }
-            });
-        }
-
-        private void AHPClearOldWxapkg()
-        {
-            if (string.IsNullOrEmpty(ahpSelectedDeviceId))
-            {
-                EditorUtility.DisplayDialog("错误", "请选择安卓设备", "确定");
-                return;
-            }
-
-            string adbPath = AHPPathUtils.GetADBPath();
-            UnityUtil.RunCmdWithCallback(adbPath, "-s " + ahpSelectedDeviceId + " shell am force-stop com.tencent.mm.minigame.host", "", (int code, string result) =>
-            {
-                if (code == 0)
-                {
-                    UnityUtil.RunCmdWithCallback(adbPath, "-s " + ahpSelectedDeviceId + " shell rm -rf \"/data/local/tmp/*plugin*.wxapkg\"", "", (int innerCode, string innerResult) =>
-                    {
-                        if (innerCode == 1)
-                        {
-                            Debug.LogError("清除小游戏包失败：" + innerResult);
-                        }
-                        else if (innerCode == 0)
-                        {
-                            Debug.Log("清除小游戏包完成" + innerResult);
-                        }
-                    });
-                }
-            });
         }
     }
 }
