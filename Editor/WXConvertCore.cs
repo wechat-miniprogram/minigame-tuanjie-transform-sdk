@@ -1903,6 +1903,9 @@ var UnityLoader = (function () {
   }
   return {
     SystemInfo: {
+      get browser() { return 'wx'; },
+      get browserVersion() { return '0.0'; },
+      get language() { var l = __wxSysInfo().language; return (typeof l === 'string' && l) ? l.replace('-', '_') : 'zh_CN'; },
       get gpu() { return 'unknown'; },
       get os() { return __wxSysInfo().platform || 'wx'; },
       get osVersion() { return __wxSysInfo().system || ''; },

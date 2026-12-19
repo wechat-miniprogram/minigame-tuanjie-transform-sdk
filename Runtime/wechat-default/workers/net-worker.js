@@ -13,6 +13,7 @@ const UDP_DATA_INIT = 512;
 const DATA_GROW_EXTRA = 256;
 const TCP_MAX_PACKET = 256 * 1024;
 const UDP_MAX_PACKET = 65507;
+const UDP_CLOSE_DEFER_MS = 50;
 
 const MSG = {
   INIT_CONFIG: 100,
@@ -479,6 +480,18 @@ function drainSendRing(socketId, maxCount) {
       continue;
     }
 
+    if (op === OP.CTRL_UDP_ON && s.kind === 'udp') {
+      const p = parseCtrlPayload(s.dataU8, payloadLen);
+      if (p && p.key) udpAttach(socketId, p.key, !!p.needInfo);
+      continue;
+    }
+
+    if (op === OP.CTRL_UDP_OFF && s.kind === 'udp') {
+      const p = parseCtrlPayload(s.dataU8, payloadLen);
+      if (p && p.key) udpDetach(socketId, p.key);
+      continue;
+    }
+
     if (op === OP.CTRL_TCP_CONNECT && s.kind === 'tcp') {
       try { s.obj.connect(parseOptObj(parseCtrlPayload(s.dataU8, payloadLen))); } catch (e) {
         postEvent('tcp', socketId, 'onError', { errMsg: (e && e.errMsg) || String(e) });
@@ -491,6 +504,18 @@ function drainSendRing(socketId, maxCount) {
         console.error('[net-worker] tcp bindWifi failed. socketId=' + socketId + ' err=' + (e && e.message));
         postEvent('tcp', socketId, 'onError', { errMsg: (e && e.errMsg) || String(e) });
       }
+      continue;
+    }
+
+    if (op === OP.CTRL_TCP_ON && s.kind === 'tcp') {
+      const p = parseCtrlPayload(s.dataU8, payloadLen);
+      if (p && p.key) tcpAttach(socketId, p.key, !!p.needInfo);
+      continue;
+    }
+
+    if (op === OP.CTRL_TCP_OFF && s.kind === 'tcp') {
+      const p = parseCtrlPayload(s.dataU8, payloadLen);
+      if (p && p.key) tcpDetach(socketId, p.key);
       continue;
     }
 
@@ -623,11 +648,14 @@ const Handlers = {
     markSocketClosed(p.socketId);
     if (s) {
       if (s.obj) {
-        // close 前把 sendRing 里剩余的尾包发完
         drainSendRingAll(p.socketId);
-        try { s.obj.close(); } catch (e) {
-          console.warn('[net-worker] udp close() failed. socketId=' + p.socketId + ' err=' + (e && e.message));
-        }
+        const obj = s.obj;
+        const sid = p.socketId;
+        setTimeout(() => {
+          try { obj.close(); } catch (e) {
+            console.warn('[net-worker] udp close() failed. socketId=' + sid + ' err=' + (e && e.message));
+          }
+        }, UDP_CLOSE_DEFER_MS);
       } else {
         // CREATE 未到达 / 创建失败
         console.warn('[net-worker] udp close without socket obj, tail packets dropped. socketId=' + p.socketId);
@@ -652,8 +680,6 @@ const Handlers = {
 function handleAttach(res) {
   const { socketId, kind, sendSab, recvSab, sendCap, recvCap } = res;
   if (isSocketClosed(socketId)) {
-    // socket 已关闭，不绑定 ring，直接 ACK
-    // socket 尚未创建可以正常 attach，ATTACH 可能早于 CREATE。
     postDetachAck(kind, socketId);
     return;
   }

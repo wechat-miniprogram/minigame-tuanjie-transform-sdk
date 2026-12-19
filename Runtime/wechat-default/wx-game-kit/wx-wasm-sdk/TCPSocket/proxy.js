@@ -107,20 +107,20 @@ export default {
     buildAndPushTcpSend(id, dataLength, heapWriter(dataPtr, dataLength));
   },
 
-  WX_TCPSocketOnConnect(id) { netWorker.postQueued(MSG.TCP_ON, { socketId: id, key: 'onConnect' }); },
-  WX_TCPSocketOnClose(id) { netWorker.postQueued(MSG.TCP_ON, { socketId: id, key: 'onClose' }); },
-  WX_TCPSocketOnError(id) { netWorker.postQueued(MSG.TCP_ON, { socketId: id, key: 'onError' }); },
-  WX_TCPSocketOnBindWifi(id) { netWorker.postQueued(MSG.TCP_ON, { socketId: id, key: 'onBindWifi' }); },
+  WX_TCPSocketOnConnect(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_ON, { key: 'onConnect' }, MSG.TCP_ON, { socketId: id, key: 'onConnect' }); },
+  WX_TCPSocketOnClose(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_ON, { key: 'onClose' }, MSG.TCP_ON, { socketId: id, key: 'onClose' }); },
+  WX_TCPSocketOnError(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_ON, { key: 'onError' }, MSG.TCP_ON, { socketId: id, key: 'onError' }); },
+  WX_TCPSocketOnBindWifi(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_ON, { key: 'onBindWifi' }, MSG.TCP_ON, { socketId: id, key: 'onBindWifi' }); },
   WX_TCPSocketOnMessage(id, needInfo) {
     netWorker.setNeedInfo(id, 'tcp', !!needInfo);
-    netWorker.postQueued(MSG.TCP_ON, { socketId: id, key: 'onMessage', needInfo: !!needInfo });
+    netWorker.pushControl('tcp', id, OP.CTRL_TCP_ON, { key: 'onMessage', needInfo: !!needInfo }, MSG.TCP_ON, { socketId: id, key: 'onMessage', needInfo: !!needInfo });
   },
 
-  WX_TCPSocketOffConnect(id) { netWorker.postQueued(MSG.TCP_OFF, { socketId: id, key: 'onConnect' }); },
-  WX_TCPSocketOffClose(id) { netWorker.postQueued(MSG.TCP_OFF, { socketId: id, key: 'onClose' }); },
-  WX_TCPSocketOffError(id) { netWorker.postQueued(MSG.TCP_OFF, { socketId: id, key: 'onError' }); },
-  WX_TCPSocketOffBindWifi(id) { netWorker.postQueued(MSG.TCP_OFF, { socketId: id, key: 'onBindWifi' }); },
-  WX_TCPSocketOffMessage(id) { netWorker.postQueued(MSG.TCP_OFF, { socketId: id, key: 'onMessage' }); },
+  WX_TCPSocketOffConnect(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_OFF, { key: 'onConnect' }, MSG.TCP_OFF, { socketId: id, key: 'onConnect' }); },
+  WX_TCPSocketOffClose(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_OFF, { key: 'onClose' }, MSG.TCP_OFF, { socketId: id, key: 'onClose' }); },
+  WX_TCPSocketOffError(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_OFF, { key: 'onError' }, MSG.TCP_OFF, { socketId: id, key: 'onError' }); },
+  WX_TCPSocketOffBindWifi(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_OFF, { key: 'onBindWifi' }, MSG.TCP_OFF, { socketId: id, key: 'onBindWifi' }); },
+  WX_TCPSocketOffMessage(id) { netWorker.pushControl('tcp', id, OP.CTRL_TCP_OFF, { key: 'onMessage' }, MSG.TCP_OFF, { socketId: id, key: 'onMessage' }); },
 
   WX_RegisterTCPSocketOnMessageCallback(callback) {
     netWorker.registerTcpOnMessageCallback(callback);

@@ -238,7 +238,7 @@ var WXAssetBundleLibrary = {
       if (WXFS._url2path.has(url)) {
         return WXFS._url2path.get(url);
       }
-      url = url.replaceAll(' ', '%20')
+      // 按原始 url 字符串生成缓存路径，与启动插件保持一致
       var path;
       if (url.startsWith('/vfs_streamingassets/')) {
         path = url.replace('/vfs_streamingassets/', wx.env.USER_DATA_PATH + "/__GAME_FILE_CACHE/StreamingAssets/");
@@ -246,10 +246,11 @@ var WXAssetBundleLibrary = {
       else {
         path = url.replace(WXGameKit.config.network.dataFileCDN, wx.env.USER_DATA_PATH + '/__GAME_FILE_CACHE/');
       }
-      path = path.replace(/:\/\//g, '::PROTOCOL::').replace(/\/+/g, '/').replace(/::PROTOCOL::/g, '://');
-      if (path.indexOf('?') > -1) {
-        path = path.substring(0, path.indexOf("?"));
+      var cut = path.search(/[?#]/);
+      if (cut > -1) {
+        path = path.substring(0, cut);
       }
+      path = path.replace(/:\/\//g, '::PROTOCOL::').replace(/\/+/g, '/').replace(/::PROTOCOL::/g, '://');
       WXFS._url2path.set(url, path);
       return path;
     };

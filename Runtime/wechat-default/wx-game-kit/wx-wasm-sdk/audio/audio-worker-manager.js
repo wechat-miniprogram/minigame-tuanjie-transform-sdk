@@ -237,6 +237,7 @@ function postQueued(type, payload) {
 function postLifecycle(type, payload) {
   if (handle && handle.isReady()) {
     try {
+      handle.channel.postQueued(type, payload);
       handle.channel.flush();
       return true;
     } catch (e) {

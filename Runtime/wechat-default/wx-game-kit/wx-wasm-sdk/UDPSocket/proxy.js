@@ -205,18 +205,18 @@ export default {
     }, true, range.length, heapWriter(dataPtr + range.offset, range.length));
   },
 
-  WX_UDPSocketOnClose(id) { netWorker.postQueued(MSG.UDP_ON, { socketId: id, key: 'onClose' }); },
-  WX_UDPSocketOnError(id) { netWorker.postQueued(MSG.UDP_ON, { socketId: id, key: 'onError' }); },
-  WX_UDPSocketOnListening(id) { netWorker.postQueued(MSG.UDP_ON, { socketId: id, key: 'onListening' }); },
+  WX_UDPSocketOnClose(id) { netWorker.pushControl('udp', id, OP.CTRL_UDP_ON, { key: 'onClose' }, MSG.UDP_ON, { socketId: id, key: 'onClose' }); },
+  WX_UDPSocketOnError(id) { netWorker.pushControl('udp', id, OP.CTRL_UDP_ON, { key: 'onError' }, MSG.UDP_ON, { socketId: id, key: 'onError' }); },
+  WX_UDPSocketOnListening(id) { netWorker.pushControl('udp', id, OP.CTRL_UDP_ON, { key: 'onListening' }, MSG.UDP_ON, { socketId: id, key: 'onListening' }); },
   WX_UDPSocketOnMessage(id, needInfo) {
     netWorker.setNeedInfo(id, 'udp', !!needInfo);
-    netWorker.postQueued(MSG.UDP_ON, { socketId: id, key: 'onMessage', needInfo: !!needInfo });
+    netWorker.pushControl('udp', id, OP.CTRL_UDP_ON, { key: 'onMessage', needInfo: !!needInfo }, MSG.UDP_ON, { socketId: id, key: 'onMessage', needInfo: !!needInfo });
   },
 
-  WX_UDPSocketOffClose(id) { netWorker.postQueued(MSG.UDP_OFF, { socketId: id, key: 'onClose' }); },
-  WX_UDPSocketOffError(id) { netWorker.postQueued(MSG.UDP_OFF, { socketId: id, key: 'onError' }); },
-  WX_UDPSocketOffListening(id) { netWorker.postQueued(MSG.UDP_OFF, { socketId: id, key: 'onListening' }); },
-  WX_UDPSocketOffMessage(id) { netWorker.postQueued(MSG.UDP_OFF, { socketId: id, key: 'onMessage' }); },
+  WX_UDPSocketOffClose(id) { netWorker.pushControl('udp', id, OP.CTRL_UDP_OFF, { key: 'onClose' }, MSG.UDP_OFF, { socketId: id, key: 'onClose' }); },
+  WX_UDPSocketOffError(id) { netWorker.pushControl('udp', id, OP.CTRL_UDP_OFF, { key: 'onError' }, MSG.UDP_OFF, { socketId: id, key: 'onError' }); },
+  WX_UDPSocketOffListening(id) { netWorker.pushControl('udp', id, OP.CTRL_UDP_OFF, { key: 'onListening' }, MSG.UDP_OFF, { socketId: id, key: 'onListening' }); },
+  WX_UDPSocketOffMessage(id) { netWorker.pushControl('udp', id, OP.CTRL_UDP_OFF, { key: 'onMessage' }, MSG.UDP_OFF, { socketId: id, key: 'onMessage' }); },
 
   WX_RegisterUDPSocketOnMessageCallback(callback) {
     netWorker.registerUdpOnMessageCallback(callback);

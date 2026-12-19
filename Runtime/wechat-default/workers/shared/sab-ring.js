@@ -197,8 +197,12 @@ export const OP = {
   // 控制指令也走 sendRing，与 Send/Write 保序
   CTRL_TCP_CONNECT: 0x21,
   CTRL_TCP_BIND_WIFI: 0x22,
+  CTRL_TCP_ON: 0x23,
+  CTRL_TCP_OFF: 0x24,
   CTRL_UDP_BIND: 0x31,
   CTRL_UDP_CONNECT: 0x32,
   CTRL_UDP_SET_TTL: 0x33,
+  CTRL_UDP_ON: 0x34,
+  CTRL_UDP_OFF: 0x35,
   ERROR: 0x80,
 };
