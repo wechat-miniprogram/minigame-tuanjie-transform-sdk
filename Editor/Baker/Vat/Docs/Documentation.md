@@ -1,6 +1,6 @@
 # WxGame Skinning GPU Baker 开发文档
 
-`WxGame Skinning GPU Baker`（包名 `com.wxgame.vat-baker`，当前版本 `0.5.0`）是面向 Unity 2022.3（URP 14 / Built-in 渲染管线）与微信小游戏（WebGL 2）的角色动画烘焙与 GPU 蒙皮插件。它将顶点动画烘焙（VAT）、烘焙骨骼 GPU 蒙皮、实时骨骼 GPU 蒙皮、分页数据纹理、附件代理、Root Motion、Shader 自动注入和 GPU Instancing 整合在同一套烘焙流程中。
+`WxGame Skinning GPU Baker`（包名 `com.wxgame.vat-baker`，当前版本 `0.5.0`）是面向 Unity 2019.4+（推荐 Unity 2022.3 / 团结引擎，支持 Built-in 与 URP 7+ 渲染管线）与微信小游戏（WebGL 2）的角色动画烘焙与 GPU 蒙皮插件。它将顶点动画烘焙（VAT）、烘焙骨骼 GPU 蒙皮、实时骨骼 GPU 蒙皮、分页数据纹理、附件代理、Root Motion、Shader 自动注入和 GPU Instancing 整合在同一套烘焙流程中。
 
 如果是首次接入，建议先按 [快速开始](./快速开始.md) 跑通单个角色。
 
@@ -19,8 +19,8 @@
 
 ### 主要限制
 
-- 支持 **Unity 2022.3（URP 14 与 Built-in 渲染管线）**，暂不支持 HDRP。
-- 编辑器与目标运行环境必须支持 `Texture2DArray`（微信小游戏需启用 **WebGL 2**）。
+- 支持 **Unity 2019.4+**（推荐 Unity 2022.3 / 团结引擎）与 **Built-in / URP（7+）** 渲染管线，暂不支持 HDRP；常规骨骼层级与 FBX 开启 `Optimize Game Objects` 的角色均支持直接烘焙。
+- **仅支持 WebGL 2.0（不支持 WebGL 1.0）**：VAT / GPU Skinning Shader 依赖 `SV_VertexID`、`Texture2DArray` 与 GPU Instancing。打包 WebGL 时须在 `Player Settings → Other Settings → Graphics APIs` 中移除 `OpenGLES2`、仅保留 `OpenGLES3`，微信小游戏导出工具中须开启 **WebGL 2.0**（否则会触发 `SV_VertexID semantic is not supported on GLES 2.0` 编译错误）。
 - Shader 自动适配支持手写 `HLSLPROGRAM`（URP）与 `CGPROGRAM`（Built-in）顶点/片元 Shader，以及 Built-in 常用内置 Shader（`Standard`、`Standard (Specular setup)`、`Unlit/*`、`Mobile/Diffuse`、`Mobile/Bumped*`、`Legacy Shaders` 漫反射/高光/法线/透明/镂空系列）；不支持 Shader Graph、自定义 Surface Shader（`#pragma surface`）、宏生成顶点函数或嵌套 Include 中的顶点函数。
 - 烘焙状态机（`BakedVertices` / `BakedBones`）最多同时保留 **4 路**有效采样，且不覆盖原生 `AnimatorController` 的全部高级特性（详见 [第 8 节](#8-animatorcontroller-转换约束)）。
 
@@ -30,9 +30,9 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| Unity 版本 | `2022.3` |
-| 渲染管线 | Built-in 渲染管线或 URP 14（`com.unity.render-pipelines.universal` `14.0.11`） |
-| 目标图形能力 | 支持 `Texture2DArray`（WebGL 2） |
+| Unity 版本 | `2019.4+`（推荐 `2022.3` / 团结引擎） |
+| 渲染管线 | Built-in 渲染管线或 URP（`7+`，推荐 URP `14`） |
+| 目标图形能力 | **仅支持 WebGL 2.0（`OpenGLES3`）**，不支持 WebGL 1.0（`OpenGLES2`）；需支持 `Texture2DArray` 与 `SV_VertexID` |
 | 数据纹理便携上限 | 单页最大 `2048 × 2048`，数组切片最多 `256` |
 
 > 数据纹理上限在 `GpuBakeTargetTextureLimits` 中按“编辑器硬件上限与便携 WebGL 2 上限（2048 / 256）取较小值”计算，以保证烘焙产物在移动端 WebGL 2 设备上可用。
@@ -279,18 +279,21 @@ Shader 自动注入采用 **失败关闭（Fail-Closed）** 策略：如果任�
 #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
 #pragma shader_feature_local _ WXGB_CROSS_FADE
 #pragma shader_feature_local _ WXGB_LAYER_MASK
+#pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
 #pragma multi_compile_instancing
-#include "Assets/com.wxgame.baker/Vat/Shaders/Includes/VertexAnimation.hlsl"
+#pragma instancing_options forcemaxcount:32
+#include "Assets/WX-WASM-SDK-V3/Runtime/Baker/Vat/Shaders/Includes/VertexAnimation.hlsl"
 // END WXGB VAT FALLBACK declarations
 ```
 
-> **提示**：上述 `#include` 路径对应 `.unitypackage` 默认导入位置（`Assets/com.wxgame.baker`）。若通过合包 UPM 安装，路径为 `Packages/com.wxgame.baker/Vat/Shaders/Includes/VertexAnimation.hlsl`；若通过独立源码包安装，路径为 `Packages/com.wxgame.vat-baker/Shaders/Includes/VertexAnimation.hlsl`。
+> **提示**：上述 `#include` 路径对应微信小游戏 SDK V3（`WX-WASM-SDK-V3`）内置集成路径。若通过合包 UPM 安装，路径为 `Packages/com.wxgame.baker/Vat/Shaders/Includes/VertexAnimation.hlsl`；若通过独立源码包安装，路径为 `Packages/com.wxgame.vat-baker/Shaders/Includes/VertexAnimation.hlsl`。
 
 - `WXGB_SKINNING_DATA` / `WXGB_SKINNING_POS_ROT`：用于 `BakedBones` 与 `GPUSkin`（均未启用时走 `BakedVertices`）。
 - `WXGB_PACKED_POSITION_DELTA10`：用于 `BakedVertices` 的 10-bit 压缩位移解码。
 - `WXGB_CROSS_FADE`：用于过渡混合与多路 Blend Tree 采样。
 - `WXGB_LAYER_MASK`：用于 `BakedBones` 模式下单分界 `AvatarMask` 上下半身分层（无 Mask 时不启用，保持原有路径零额外开销）。
-- `#pragma multi_compile_instancing`：用于读取实例化缓冲区 `WXGBAnimationInstanceData` 中的逐实例播放参数。
+- `WXGB_PRECOMPUTED_FRAMES`：可选，用于启用预计算帧采样加速路径（未启用时保持原有路径不变）。
+- `#pragma multi_compile_instancing` 与 `#pragma instancing_options forcemaxcount:32`：用于读取实例化缓冲区 `WXGBAnimationInstanceData` 中的逐实例播放参数，并将单批实例上限固定为 32（规避部分移动 GPU 驱动在 64 实例 UBO 下的链接失败）。
 
 #### 第 4 步：在顶点输入结构体中补充 `SV_VertexID` 与 Instancing ID
 
@@ -387,10 +390,10 @@ Varyings Vert(Attributes input)
 ```csharp
 using WxVatBaker;
 
-// 参数读写（支持参数名，Float 另支持 Animator.StringToHash 的 int parameterId）
+// 参数读写（全部支持参数名与 Animator.StringToHash 的 int parameterId）
 animator.SetFloat("Speed", 1.5f);
 animator.SetFloat("Speed", 1.5f, dampTime: 0.1f, deltaTime: Time.deltaTime);
-float speed = animator.GetFloat("Speed");
+float moveSpeed = animator.GetFloat("Speed");
 animator.SetBool("IsGrounded", true);
 bool grounded = animator.GetBool("IsGrounded");
 animator.SetInteger("ComboStep", 2);
@@ -398,19 +401,34 @@ int combo = animator.GetInteger("ComboStep");
 animator.SetTrigger("Attack");
 animator.ResetTrigger("Attack");
 
-// 状态与片段播放
+// 状态播放：省略起点时保留同一状态的进度，显式传 0f 从头播放
 animator.Play("Idle");
-animator.Play("Attack", fade: 0.1f);
-animator.CrossFade("Run", duration: 0.15f);
 animator.Play(Animator.StringToHash("Run"), layer: 0, normalizedTime: 0f);
+animator.Play(0, 0, 0.5f); // 将第 0 层的当前状态定位到 50%
+animator.CrossFadeInFixedTime("Attack", 0.1f); // 按秒淡入
+animator.CrossFade("Run", normalizedTransitionDuration: 0.15f);
+animator.CrossFade(Animator.StringToHash("Run"), 0.15f, layer: 0, normalizedTimeOffset: 0f);
+animator.CrossFadeInFixedTime("Run", 0.15f, 0, 0.2f, 0.5f); // 目标从 0.2 秒起播，过渡从 50% 开始
 
-// 状态与片段查询
+// 状态、过渡与图层查询/控制
+bool ready = animator.isInitialized;
+int paramCount = animator.parameterCount;
+animator.speed = 1.0f;
+animator.updateMode = AnimatorUpdateMode.Normal;
+bool hasRun = animator.HasState(0, Animator.StringToHash("Run"));
+bool fading = animator.IsInTransition(0);
 string stateName = animator.GetCurrentStateName();
 WxVATAnimatorStateInfo stateInfo = animator.GetCurrentAnimatorStateInfo(0);
 WxVATAnimatorStateInfo nextInfo = animator.GetNextAnimatorStateInfo(0);
+bool hasNextLength = animator.TryGetNextStateLength(0, out float nextLength); // 无过渡或目标无有效时长时返回 false
 WxVATAnimatorClipInfo[] clips = animator.GetCurrentAnimatorClipInfo(0);
 int clipCount = animator.GetCurrentAnimatorClipInfoCount(0);
+WxVATAnimatorClipInfo[] nextClips = animator.GetNextAnimatorClipInfo(0);
+int nextClipCount = animator.GetNextAnimatorClipInfoCount(0);
 float clipLen = animator.GetCurrentClipLength();
+float layerWeight = animator.GetLayerWeight(1);
+animator.SetLayerWeight(1, 0.5f);
+string layerName = animator.GetLayerName(1);
 
 // 手动推进与时间设置
 animator.Update(Time.deltaTime);
@@ -432,13 +450,14 @@ animator.OnAnimationEvent += evt => { /* 读取 evt.FunctionName / StringParamet
 接入前需特别留意以下行为差异：
 
 1. **四路采样上限**：GPU 回放最多同时保留 4 路有效动画样本；混合叠加超过 4 路时，保留权重最高的 4 路并重新归一化，被裁样本不参与渲染、附件、Root Motion 或 AnimationEvent。
-2. **名称查找规则**：`Play` 与 `CrossFade` 先按精确状态名查找，找不到再按 Clip 名查找；跨层重名时优先 Base Layer；完全找不到时静默无效。
-3. **简化状态查询**：`GetCurrentAnimatorStateInfo` 返回 `WxVATAnimatorStateInfo`（而非原生 `AnimatorStateInfo`），其 Hash 由状态名计算，`speed` 固定为 `1`，`tagHash` 固定为 `0`。
+2. **名称查找规则**：`Play`、`CrossFade` 和 `CrossFadeInFixedTime` 支持状态短名、`层名.状态名` 及其 Hash。未指定层时，跨层重名优先 Base Layer；烘焙模式下字符串调用找不到状态时再按 Clip 名查找。`Play("Run", 1)` 只查找索引为 1 的层。
+3. **烘焙状态查询**：过渡期间 `GetCurrentAnimatorStateInfo` 返回源状态，`GetNextAnimatorStateInfo` 返回目标状态；无过渡时后者返回默认值。`WxVATAnimatorStateInfo` 的 `shortNameHash` 按状态名计算，`fullPathHash` 按 `层名.状态名` 计算，`speed` 固定为 `1`，`tagHash` 固定为 `0`。
 4. **AnimationEvent 派发与方法签名**：
    - 嵌套在源角色下使用时，事件发送到源 `Animator` 所在 `GameObject`；作为独立 Playback Prefab 使用时，发送到 `WxVATAnimator.gameObject`（也可通过 `ConfigureAnimationEventTarget` 手动指定）。
    - 混合期间，四路 SampleSet 中每个仍有效的 Clip 都可能派发事件。
    - 自动 `SendMessage` 分发支持接收方法签名为：**无参数**、`WxVATAnimationEvent`、`UnityEngine.Object` / `object`、`string`、`int`、`float`；**不支持**以原生 `UnityEngine.AnimationEvent` 为参数的方法。
    - 如只需通过 `OnAnimationEvent` 事件回调自行处理，可将 `animator.ReplicateAnimationEvents = false` 关闭自动分发。
+5. **控制器替换**：给 `WxVATAnimator.runtimeAnimatorController` 赋值不会切换控制器。编辑器和开发构建会在首次赋值时输出警告。
 
 ### 9.3 实验性源码自动适配
 
@@ -548,7 +567,7 @@ public static class PrefabBatchAutomation
 
 1. **按显存预算混用** `BakedVertices` **与** `BakedBones`：微信小游戏对运行时内存与包体敏感。充分利用 **Batch Baker** 的 `BakedBones` / `BakedVertices` 预估列与 `VAT Memory Warning (MB)` 阈值，高模或长动画角色切为 `BakedBones`，低模短动画的群体角色使用 `BakedVertices`。
 2. **合理控制采样率**：大部分移动小游戏角色动作并不需要 60 FPS 逐帧烘焙。将 **Override Sample Rate** 调整为 `24` 或 `30` FPS 可显著降低数据纹理体积与分页数，同时避免触碰 WebGL 2 的 `2048 × 2048 × 256` 纹理上限。
-3. **利用 GPU Instancing 合批**：同模型角色在材质开启 GPU Instancing 后，可借助内置实例化属性缓冲区（`WXGBAnimationInstanceData`）实现同屏多实例合批绘制，同时各自独立播放不同动画片段与进度。
+3. **利用 GPU Instancing 合批**：同模型角色在材质开启 GPU Instancing 后，可借助内置实例化属性缓冲区（`WXGBAnimationInstanceData`）实现同屏多实例合批绘制，同时各自独立播放不同动画片段与进度；生成与预适配 Shader 默认固定单批上限为 32 实例（`forcemaxcount:32`），超出自动分批。
 4. **为** `GPUSkin` **配置距离分层更新**：同屏存在较多原生 Animator 角色时，创建 `Assets/Settings/LiveGpuSkinningSettings.asset` 并根据游戏镜头距离微调 `lodDistances`、`lodUpdateIntervals` 与 `cullInvisible`，减少远景和屏幕外角色的 CPU 矩阵更新。
 
 ---

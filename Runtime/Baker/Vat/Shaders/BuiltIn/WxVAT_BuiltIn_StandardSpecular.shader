@@ -117,10 +117,12 @@ Shader "Hidden/WxVAT/BuiltIn/StandardSpecular"
             #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
             #pragma shader_feature_local _ WXGB_CROSS_FADE
             #pragma shader_feature_local _ WXGB_LAYER_MASK
+            #pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
 
             #pragma multi_compile_fwdbase
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:32
 
             #pragma vertex vertBaseWxgb
             #pragma fragment fragBase
@@ -154,10 +156,12 @@ Shader "Hidden/WxVAT/BuiltIn/StandardSpecular"
             #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
             #pragma shader_feature_local _ WXGB_CROSS_FADE
             #pragma shader_feature_local _ WXGB_LAYER_MASK
+            #pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
 
             #pragma multi_compile_fwdadd_fullshadows
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:32
 
             #pragma vertex vertAddWxgb
             #pragma fragment fragAdd
@@ -186,9 +190,11 @@ Shader "Hidden/WxVAT/BuiltIn/StandardSpecular"
             #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
             #pragma shader_feature_local _ WXGB_CROSS_FADE
             #pragma shader_feature_local _ WXGB_LAYER_MASK
+            #pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
 
             #pragma multi_compile_shadowcaster
             #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:32
 
             #pragma vertex vertShadowCasterWxgb
             #pragma fragment fragShadowCaster
@@ -221,9 +227,11 @@ Shader "Hidden/WxVAT/BuiltIn/StandardSpecular"
             #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
             #pragma shader_feature_local _ WXGB_CROSS_FADE
             #pragma shader_feature_local _ WXGB_LAYER_MASK
+            #pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
 
             #pragma multi_compile_prepassfinal
             #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:32
 
             #pragma vertex vertDeferredWxgb
             #pragma fragment fragDeferred

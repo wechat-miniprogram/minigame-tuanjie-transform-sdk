@@ -53,6 +53,38 @@ UNITY_INSTANCING_BUFFER_START(WXGBAnimationInstanceData)
     UNITY_DEFINE_INSTANCED_PROP(float, _padding1)
 UNITY_INSTANCING_BUFFER_END(WXGBAnimationInstanceData)
 
+// CPU-precomputed 4-layer frame pairs (see WxRenderer instancing A1 design).
+// Loose top-level globals on purpose: the GLSL instancing injector redirects
+// reads to the instanced attributes and the driver DCEs these declarations.
+// Declared via `#pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES` in
+// shader passes and VertexAnimationShaderSourceTransformer.
+#if defined(WXGB_PRECOMPUTED_FRAMES)
+// Skinning + AvatarMask falls back to the classic path (see
+// WxVatAttributeEligibility); BakedVertices ignores WXGB_LAYER_MASK.
+#if !(defined(WXGB_LAYER_MASK) && defined(WXGB_ANY_SKINNING_DATA))
+    #define WXGB_FRAME_INTERP 1
+#endif
+uint4 _WxVatFramesPlaceholder;
+float4 _WxVatFracsPlaceholder;
+float4 _WxVatWeightsPlaceholder;
+#endif
+
+struct WXGBFrameSet
+{
+    int4 frames;
+    float4 weights;
+#if defined(WXGB_FRAME_INTERP)
+    int4 framesB;
+    float4 weightsB;
+#endif
+};
+
+#if defined(WXGB_FRAME_INTERP)
+    #define WXGB_FRAME_SET_SLOT_COUNT 8
+#else
+    #define WXGB_FRAME_SET_SLOT_COUNT 4
+#endif
+
 #include "GpuBakeDataTexture.hlsl"
 
 // Rounds values that are known to be non-negative integers stored as float
@@ -90,6 +122,117 @@ int WXGBResolveFrame(float4 clipData, float playbackStartTime)
 
     return startFrame + (int)localFrame;
 }
+
+#if defined(WXGB_FRAME_INTERP)
+void WXGBUnpackPrecomputedSlot(
+    uint packedPair,
+    float rawFrac,
+    float weight,
+    int maxFrameIndex,
+    out int frameA,
+    out int frameB,
+    out float weightA,
+    out float weightB)
+{
+    frameA = min((int)(packedPair & 0xFFFFu), maxFrameIndex);
+    frameB = min((int)(packedPair >> 16u), maxFrameIndex);
+    float frac = saturate(rawFrac);
+    bool hasInterp = (frameA != frameB) && (frac > 0.0001);
+    weightA = hasInterp ? (weight * (1.0 - frac)) : weight;
+    weightB = hasInterp ? (weight * frac) : 0.0;
+}
+
+WXGBFrameSet WXGBUnpackPrecomputedFrameSet(int totalFrameCount)
+{
+    int maxFrameIndex = max(0, totalFrameCount - 1);
+    float4 weights = _WxVatWeightsPlaceholder;
+    float weightSum =
+        weights.x + weights.y + weights.z + weights.w;
+    if (weightSum > 0.0001)
+        weights /= weightSum;
+    else
+        weights = float4(1.0, 0.0, 0.0, 0.0);
+
+    WXGBFrameSet result;
+    WXGBUnpackPrecomputedSlot(
+        _WxVatFramesPlaceholder.x,
+        _WxVatFracsPlaceholder.x,
+        weights.x,
+        maxFrameIndex,
+        result.frames.x,
+        result.framesB.x,
+        result.weights.x,
+        result.weightsB.x);
+    WXGBUnpackPrecomputedSlot(
+        _WxVatFramesPlaceholder.y,
+        _WxVatFracsPlaceholder.y,
+        weights.y,
+        maxFrameIndex,
+        result.frames.y,
+        result.framesB.y,
+        result.weights.y,
+        result.weightsB.y);
+    WXGBUnpackPrecomputedSlot(
+        _WxVatFramesPlaceholder.z,
+        _WxVatFracsPlaceholder.z,
+        weights.z,
+        maxFrameIndex,
+        result.frames.z,
+        result.framesB.z,
+        result.weights.z,
+        result.weightsB.z);
+    WXGBUnpackPrecomputedSlot(
+        _WxVatFramesPlaceholder.w,
+        _WxVatFracsPlaceholder.w,
+        weights.w,
+        maxFrameIndex,
+        result.frames.w,
+        result.framesB.w,
+        result.weights.w,
+        result.weightsB.w);
+    return result;
+}
+#endif
+
+WXGBFrameSet WXGBMakeClassicFrameSet(int4 frames, float4 weights)
+{
+    WXGBFrameSet result;
+    result.frames = frames;
+    result.weights = weights;
+#if defined(WXGB_FRAME_INTERP)
+    result.framesB = int4(0, 0, 0, 0);
+    result.weightsB = float4(0.0, 0.0, 0.0, 0.0);
+#endif
+    return result;
+}
+
+#if defined(WXGB_FRAME_INTERP) && defined(WXGB_ANY_SKINNING_DATA)
+void WXGBGetFrameSetSlot(
+    WXGBFrameSet frameSet,
+    int slotIndex,
+    out int frameIndex,
+    out float weight)
+{
+    int4 frames = frameSet.frames;
+    float4 weights = frameSet.weights;
+    if (slotIndex >= 4)
+    {
+        frames = frameSet.framesB;
+        weights = frameSet.weightsB;
+        slotIndex -= 4;
+    }
+    frameIndex = slotIndex == 0
+        ? frames.x
+        : (slotIndex == 1
+            ? frames.y
+            : (slotIndex == 2 ? frames.z : frames.w));
+    weight = slotIndex == 0
+        ? weights.x
+        : (slotIndex == 1
+            ? weights.y
+            : (slotIndex == 2 ? weights.z : weights.w));
+}
+#endif
 
 float3 WXGBDecodeOctahedral(float2 packedDirection)
 {
@@ -178,6 +321,64 @@ void WXGBLoadVertexData(
         packedPosition.w < 0.5 ? -1.0 : 1.0);
 #endif
 }
+
+#if !defined(WXGB_ANY_SKINNING_DATA) && (defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_PRECOMPUTED_FRAMES))
+void WXGBAccumulateVertexFrame(
+    uint vertexId,
+    int frameIndex,
+    float weight,
+    float3 referencePositionOS,
+    inout float3 accumPosition,
+    inout float3 accumNormal,
+    inout float4 accumTangent)
+{
+    if (weight <= 0.0001)
+        return;
+    float3 samplePosition;
+    float3 sampleNormal;
+    float4 sampleTangent;
+    WXGBLoadVertexData(
+        vertexId,
+        frameIndex,
+        referencePositionOS,
+        samplePosition,
+        sampleNormal,
+        sampleTangent);
+    accumPosition += samplePosition * weight;
+    accumNormal += sampleNormal * weight;
+    accumTangent += sampleTangent * weight;
+}
+
+void WXGBSampleBlendedVertexData(
+    uint vertexId,
+    float3 referencePositionOS,
+    WXGBFrameSet frameSet,
+    out float3 positionOS,
+    out float3 normalOS,
+    out float4 tangentOS)
+{
+    float3 accumPosition = 0.0;
+    float3 accumNormal = 0.0;
+    float4 accumTangent = 0.0;
+
+    WXGBAccumulateVertexFrame(vertexId, frameSet.frames.x, frameSet.weights.x, referencePositionOS, accumPosition, accumNormal, accumTangent);
+    WXGBAccumulateVertexFrame(vertexId, frameSet.frames.y, frameSet.weights.y, referencePositionOS, accumPosition, accumNormal, accumTangent);
+    WXGBAccumulateVertexFrame(vertexId, frameSet.frames.z, frameSet.weights.z, referencePositionOS, accumPosition, accumNormal, accumTangent);
+    WXGBAccumulateVertexFrame(vertexId, frameSet.frames.w, frameSet.weights.w, referencePositionOS, accumPosition, accumNormal, accumTangent);
+#if defined(WXGB_FRAME_INTERP)
+    WXGBAccumulateVertexFrame(vertexId, frameSet.framesB.x, frameSet.weightsB.x, referencePositionOS, accumPosition, accumNormal, accumTangent);
+    WXGBAccumulateVertexFrame(vertexId, frameSet.framesB.y, frameSet.weightsB.y, referencePositionOS, accumPosition, accumNormal, accumTangent);
+    WXGBAccumulateVertexFrame(vertexId, frameSet.framesB.z, frameSet.weightsB.z, referencePositionOS, accumPosition, accumNormal, accumTangent);
+    WXGBAccumulateVertexFrame(vertexId, frameSet.framesB.w, frameSet.weightsB.w, referencePositionOS, accumPosition, accumNormal, accumTangent);
+#endif
+
+    positionOS = accumPosition;
+    normalOS = normalize(accumNormal);
+    tangentOS = float4(
+        normalize(accumTangent.xyz),
+        accumTangent.w < 0.0 ? -1.0 : 1.0);
+}
+#endif
 
 #if defined(WXGB_SKINNING_POS_ROT) || defined(WXGB_LAYER_MASK)
 void WXGBSkinningPosRotToRows(
@@ -275,18 +476,22 @@ void WXGBLoadSkinningPosRot(
     out float4 posScale,
     out float4 rot)
 {
-    int3 coord0 = WXGBGetDataTextureCoord(
-        frameIndex,
-        boneIndex,
-        0,
-        2,
-        totalFrameCount,
-        pageWidth,
-        pageHeight);
-    int3 coord1 = WXGBAdvanceDataTextureCoord(
-        coord0,
-        pageWidth,
-        pageHeight);
+    int3 coord0, coord1;
+    // One logical row per bone: adjacent fields never wrap. Check height
+    // as well, since a legacy multi-page texture can have the same width.
+    [branch]
+    if (pageWidth == totalFrameCount * 2 &&
+        pageHeight >= WXGBRoundNonNegative(_SkinningBoneCount))
+    {
+        coord0 = int3(frameIndex * 2, boneIndex, 0);
+        coord1 = coord0 + int3(1, 0, 0);
+    }
+    else
+    {
+        coord0 = WXGBGetDataTextureCoord(
+            frameIndex, boneIndex, 0, 2, totalFrameCount, pageWidth, pageHeight);
+        coord1 = WXGBAdvanceDataTextureCoord(coord0, pageWidth, pageHeight);
+    }
     posScale = WXGB_LOAD_TEXTURE2D_ARRAY(
         _SkinningTexture,
         coord0.xy,
@@ -299,7 +504,7 @@ void WXGBLoadSkinningPosRot(
         _SkinningTextureLayout.xy);
 }
 
-#if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK)
+#if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK) || defined(WXGB_PRECOMPUTED_FRAMES)
 void WXGBPosRotToDualQuat(
     float3 pos,
     float4 qReal,
@@ -374,10 +579,54 @@ void WXGBAccumulateDualQuat(
     }
 }
 
+bool WXGBAccumulatePosRotFrame(
+    int frameIndex,
+    float weight,
+    int boneIndex,
+    int totalFrameCount,
+    int pageWidth,
+    int pageHeight,
+    inout float4 blendedReal,
+    inout float4 blendedDual,
+    inout float blendedScale,
+    inout bool hasAny,
+    out float4 fastPosScale,
+    out float4 fastRot)
+{
+    fastPosScale = 0.0;
+    fastRot = float4(0.0, 0.0, 0.0, 1.0);
+    if (weight <= 0.0001)
+        return false;
+
+    float4 ps, r;
+    WXGBLoadSkinningPosRot(
+        frameIndex,
+        boneIndex,
+        totalFrameCount,
+        pageWidth,
+        pageHeight,
+        ps,
+        r);
+    if (!hasAny && weight >= 0.9999)
+    {
+        fastPosScale = ps;
+        fastRot = r;
+        return true;
+    }
+    WXGBAccumulateDualQuat(
+        ps,
+        r,
+        weight,
+        blendedReal,
+        blendedDual,
+        blendedScale,
+        hasAny);
+    return false;
+}
+
 void WXGBSampleBlendedPosRotDualQuat(
     int boneIndex,
-    int4 frames,
-    float4 weights,
+    WXGBFrameSet frameSet,
     int totalFrameCount,
     int pageWidth,
     int pageHeight,
@@ -388,111 +637,62 @@ void WXGBSampleBlendedPosRotDualQuat(
     float4 blendedDual = 0.0;
     float blendedScale = 0.0;
     bool hasAny = false;
+    float4 fastPS, fastR;
 
-    if (weights.x > 0.0001)
+#if defined(WXGB_FRAME_INTERP)
+    [loop]
+    for (int slotIndex = 0;
+         slotIndex < WXGB_FRAME_SET_SLOT_COUNT;
+         slotIndex++)
     {
-        float4 ps, r;
-        WXGBLoadSkinningPosRot(
-            frames.x,
-            boneIndex,
-            totalFrameCount,
-            pageWidth,
-            pageHeight,
-            ps,
-            r);
-        if (weights.x >= 0.9999)
+        int frameIndex;
+        float weight;
+        WXGBGetFrameSetSlot(frameSet, slotIndex, frameIndex, weight);
+        if (WXGBAccumulatePosRotFrame(
+                frameIndex,
+                weight,
+                boneIndex,
+                totalFrameCount,
+                pageWidth,
+                pageHeight,
+                blendedReal,
+                blendedDual,
+                blendedScale,
+                hasAny,
+                fastPS,
+                fastR))
         {
-            blendedPosScale = ps;
-            blendedRot = r;
+            blendedPosScale = fastPS;
+            blendedRot = fastR;
             return;
         }
-        WXGBAccumulateDualQuat(
-            ps,
-            r,
-            weights.x,
-            blendedReal,
-            blendedDual,
-            blendedScale,
-            hasAny);
     }
-    if (weights.y > 0.0001)
+#else
+    if (WXGBAccumulatePosRotFrame(frameSet.frames.x, frameSet.weights.x, boneIndex, totalFrameCount, pageWidth, pageHeight, blendedReal, blendedDual, blendedScale, hasAny, fastPS, fastR))
     {
-        float4 ps, r;
-        WXGBLoadSkinningPosRot(
-            frames.y,
-            boneIndex,
-            totalFrameCount,
-            pageWidth,
-            pageHeight,
-            ps,
-            r);
-        if (!hasAny && weights.y >= 0.9999)
-        {
-            blendedPosScale = ps;
-            blendedRot = r;
-            return;
-        }
-        WXGBAccumulateDualQuat(
-            ps,
-            r,
-            weights.y,
-            blendedReal,
-            blendedDual,
-            blendedScale,
-            hasAny);
+        blendedPosScale = fastPS;
+        blendedRot = fastR;
+        return;
     }
-    if (weights.z > 0.0001)
+    if (WXGBAccumulatePosRotFrame(frameSet.frames.y, frameSet.weights.y, boneIndex, totalFrameCount, pageWidth, pageHeight, blendedReal, blendedDual, blendedScale, hasAny, fastPS, fastR))
     {
-        float4 ps, r;
-        WXGBLoadSkinningPosRot(
-            frames.z,
-            boneIndex,
-            totalFrameCount,
-            pageWidth,
-            pageHeight,
-            ps,
-            r);
-        if (!hasAny && weights.z >= 0.9999)
-        {
-            blendedPosScale = ps;
-            blendedRot = r;
-            return;
-        }
-        WXGBAccumulateDualQuat(
-            ps,
-            r,
-            weights.z,
-            blendedReal,
-            blendedDual,
-            blendedScale,
-            hasAny);
+        blendedPosScale = fastPS;
+        blendedRot = fastR;
+        return;
     }
-    if (weights.w > 0.0001)
+    if (WXGBAccumulatePosRotFrame(frameSet.frames.z, frameSet.weights.z, boneIndex, totalFrameCount, pageWidth, pageHeight, blendedReal, blendedDual, blendedScale, hasAny, fastPS, fastR))
     {
-        float4 ps, r;
-        WXGBLoadSkinningPosRot(
-            frames.w,
-            boneIndex,
-            totalFrameCount,
-            pageWidth,
-            pageHeight,
-            ps,
-            r);
-        if (!hasAny && weights.w >= 0.9999)
-        {
-            blendedPosScale = ps;
-            blendedRot = r;
-            return;
-        }
-        WXGBAccumulateDualQuat(
-            ps,
-            r,
-            weights.w,
-            blendedReal,
-            blendedDual,
-            blendedScale,
-            hasAny);
+        blendedPosScale = fastPS;
+        blendedRot = fastR;
+        return;
     }
+    if (WXGBAccumulatePosRotFrame(frameSet.frames.w, frameSet.weights.w, boneIndex, totalFrameCount, pageWidth, pageHeight, blendedReal, blendedDual, blendedScale, hasAny, fastPS, fastR))
+    {
+        blendedPosScale = fastPS;
+        blendedRot = fastR;
+        return;
+    }
+#endif
 
     WXGBDualQuatToPosRot(
         blendedReal,
@@ -583,11 +783,41 @@ void WXGBLoadSkinningMatrixRows(
         _SkinningTextureLayout.xy);
 }
 
-#if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK)
+#if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK) || defined(WXGB_PRECOMPUTED_FRAMES)
+void WXGBAccumulateMatrixFrame(
+    int frameIndex,
+    float weight,
+    int boneIndex,
+    int totalFrameCount,
+    int pageWidth,
+    int pageHeight,
+    inout float4 row0,
+    inout float4 row1,
+    inout float4 row2)
+{
+    if (weight <= 0.0001)
+        return;
+    float4 r0, r1, r2;
+    WXGBLoadSkinningMatrixRows(
+        frameIndex,
+        boneIndex,
+        totalFrameCount,
+        pageWidth,
+        pageHeight,
+        r0,
+        r1,
+        r2);
+    row0 += r0 * weight;
+    row1 += r1 * weight;
+    row2 += r2 * weight;
+}
+
+// Note: linear matrix-row blending (including frame interpolation under
+// WXGB_FRAME_INTERP); large inter-frame rotations may shrink slightly compared
+// to PosScaleAndRot dual-quaternion blending.
 void WXGBSampleBlendedMatrixRows(
     int boneIndex,
-    int4 frames,
-    float4 weights,
+    WXGBFrameSet frameSet,
     int totalFrameCount,
     int pageWidth,
     int pageHeight,
@@ -598,72 +828,55 @@ void WXGBSampleBlendedMatrixRows(
     row0 = 0.0;
     row1 = 0.0;
     row2 = 0.0;
-    if (weights.x > 0.0001)
+#if defined(WXGB_FRAME_INTERP)
+    [loop]
+    for (int slotIndex = 0;
+         slotIndex < WXGB_FRAME_SET_SLOT_COUNT;
+         slotIndex++)
     {
-        float4 r0, r1, r2;
-        WXGBLoadSkinningMatrixRows(
-            frames.x,
+        int frameIndex;
+        float weight;
+        WXGBGetFrameSetSlot(frameSet, slotIndex, frameIndex, weight);
+        WXGBAccumulateMatrixFrame(
+            frameIndex,
+            weight,
             boneIndex,
             totalFrameCount,
             pageWidth,
             pageHeight,
-            r0,
-            r1,
-            r2);
-        row0 = r0 * weights.x;
-        row1 = r1 * weights.x;
-        row2 = r2 * weights.x;
+            row0,
+            row1,
+            row2);
     }
-    if (weights.y > 0.0001)
-    {
-        float4 r0, r1, r2;
-        WXGBLoadSkinningMatrixRows(
-            frames.y,
-            boneIndex,
-            totalFrameCount,
-            pageWidth,
-            pageHeight,
-            r0,
-            r1,
-            r2);
-        row0 += r0 * weights.y;
-        row1 += r1 * weights.y;
-        row2 += r2 * weights.y;
-    }
-    if (weights.z > 0.0001)
-    {
-        float4 r0, r1, r2;
-        WXGBLoadSkinningMatrixRows(
-            frames.z,
-            boneIndex,
-            totalFrameCount,
-            pageWidth,
-            pageHeight,
-            r0,
-            r1,
-            r2);
-        row0 += r0 * weights.z;
-        row1 += r1 * weights.z;
-        row2 += r2 * weights.z;
-    }
-    if (weights.w > 0.0001)
-    {
-        float4 r0, r1, r2;
-        WXGBLoadSkinningMatrixRows(
-            frames.w,
-            boneIndex,
-            totalFrameCount,
-            pageWidth,
-            pageHeight,
-            r0,
-            r1,
-            r2);
-        row0 += r0 * weights.w;
-        row1 += r1 * weights.w;
-        row2 += r2 * weights.w;
-    }
+#else
+    WXGBAccumulateMatrixFrame(frameSet.frames.x, frameSet.weights.x, boneIndex, totalFrameCount, pageWidth, pageHeight, row0, row1, row2);
+    WXGBAccumulateMatrixFrame(frameSet.frames.y, frameSet.weights.y, boneIndex, totalFrameCount, pageWidth, pageHeight, row0, row1, row2);
+    WXGBAccumulateMatrixFrame(frameSet.frames.z, frameSet.weights.z, boneIndex, totalFrameCount, pageWidth, pageHeight, row0, row1, row2);
+    WXGBAccumulateMatrixFrame(frameSet.frames.w, frameSet.weights.w, boneIndex, totalFrameCount, pageWidth, pageHeight, row0, row1, row2);
+#endif
 }
 #endif
+#endif
+
+#if defined(WXGB_ANY_SKINNING_DATA)
+void WXGBApplySkinningRows(
+    float4 row0, float4 row1, float4 row2,
+    inout float3 positionOS, inout float3 normalOS, inout float4 tangentOS)
+{
+    float4 sourcePosition = float4(positionOS, 1.0);
+    positionOS = float3(
+        dot(row0, sourcePosition),
+        dot(row1, sourcePosition),
+        dot(row2, sourcePosition));
+    normalOS = normalize(float3(
+        dot(row0.xyz, normalOS),
+        dot(row1.xyz, normalOS),
+        dot(row2.xyz, normalOS)));
+    tangentOS.xyz = normalize(float3(
+        dot(row0.xyz, tangentOS.xyz),
+        dot(row1.xyz, tangentOS.xyz),
+        dot(row2.xyz, tangentOS.xyz)));
+}
 #endif
 
 void WXGBApplyVertexAnimation(
@@ -672,6 +885,7 @@ void WXGBApplyVertexAnimation(
     inout float3 normalOS,
     inout float4 tangentOS)
 {
+#if !defined(WXGB_PRECOMPUTED_FRAMES) || defined(WXGB_LAYER_MASK)
     float4 currentClipData = UNITY_ACCESS_INSTANCED_PROP(
         WXGBAnimationInstanceData,
         _CurrentClipData);
@@ -708,6 +922,7 @@ void WXGBApplyVertexAnimation(
     float layeredMotionEnabled = UNITY_ACCESS_INSTANCED_PROP(
         WXGBAnimationInstanceData,
         _LayeredMotionEnabled);
+#endif
 
 #if defined(WXGB_ANY_SKINNING_DATA)
     int weightPageWidth =
@@ -752,6 +967,16 @@ void WXGBApplyVertexAnimation(
             maximumBoneIndex,
             maximumBoneIndex));
 
+    int totalFrameCount =
+        max(1, WXGBRoundNonNegative(_SkinningTextureLayout.z));
+    int pageWidth =
+        max(1, WXGBRoundNonNegative(_SkinningTextureLayout.x));
+    int pageHeight =
+        max(1, WXGBRoundNonNegative(_SkinningTextureLayout.y));
+
+#if defined(WXGB_PRECOMPUTED_FRAMES) && !defined(WXGB_LAYER_MASK)
+    WXGBFrameSet frameSet = WXGBUnpackPrecomputedFrameSet(totalFrameCount);
+#else
     int currentFrame = 0;
 #if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK)
     int targetFrame = 0;
@@ -817,10 +1042,12 @@ void WXGBApplyVertexAnimation(
         targetFrame,
         layerFrame2,
         layerFrame3);
+    WXGBFrameSet frameSet = WXGBMakeClassicFrameSet(sampleFrames, sampleWeights);
 #else
     currentFrame = WXGBResolveFrame(
         currentClipData,
         playbackStartTime);
+#endif
 #endif
 
 #if defined(WXGB_LAYER_MASK)
@@ -881,15 +1108,34 @@ void WXGBApplyVertexAnimation(
     }
 #endif
 
-    int totalFrameCount =
-        max(1, WXGBRoundNonNegative(_SkinningTextureLayout.z));
-    int pageWidth =
-        max(1, WXGBRoundNonNegative(_SkinningTextureLayout.x));
-    int pageHeight =
-        max(1, WXGBRoundNonNegative(_SkinningTextureLayout.y));
     float4 blendedRow0 = 0.0;
     float4 blendedRow1 = 0.0;
     float4 blendedRow2 = 0.0;
+#if defined(WXGB_SKINNING_POS_ROT) && !defined(WXGB_LAYER_MASK) && (defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_PRECOMPUTED_FRAMES))
+    // Same first-slot early out as WXGBAccumulatePosRotFrame, but decide
+    // once per vertex, before entering the multi-frame influence loop.
+    [branch]
+    if (frameSet.weights.x >= 0.9999)
+    {
+        [loop]
+        for (int i = 0; i < 4; ++i)
+        {
+            float weight = boneWeights[i];
+            if (weight <= 0.0)
+                continue;
+            float4 ps, rot, r0, r1, r2;
+            WXGBLoadSkinningPosRot(frameSet.frames.x, boneIndices[i],
+                totalFrameCount, pageWidth, pageHeight, ps, rot);
+            WXGBSkinningPosRotToRows(ps, rot, r0, r1, r2);
+            blendedRow0 += r0 * weight;
+            blendedRow1 += r1 * weight;
+            blendedRow2 += r2 * weight;
+        }
+        WXGBApplySkinningRows(blendedRow0, blendedRow1, blendedRow2,
+            positionOS, normalOS, tangentOS);
+        return;
+    }
+#endif
     [loop]
     for (int influenceIndex = 0;
          influenceIndex < 4;
@@ -904,7 +1150,7 @@ void WXGBApplyVertexAnimation(
         float4 row1 = 0.0;
         float4 row2 = 0.0;
 #if defined(WXGB_SKINNING_POS_ROT)
-#if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK)
+#if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK) || defined(WXGB_PRECOMPUTED_FRAMES)
         float4 blendedPosScale = 0.0;
         float4 blendedRot = float4(0.0, 0.0, 0.0, 1.0);
 #if defined(WXGB_LAYER_MASK)
@@ -924,8 +1170,7 @@ void WXGBApplyVertexAnimation(
             {
                 WXGBSampleBlendedPosRotDualQuat(
                     boneIndex,
-                    sampleFrames,
-                    baseSlotWeights,
+                    WXGBMakeClassicFrameSet(sampleFrames, baseSlotWeights),
                     totalFrameCount,
                     pageWidth,
                     pageHeight,
@@ -939,8 +1184,7 @@ void WXGBApplyVertexAnimation(
             {
                 WXGBSampleBlendedPosRotDualQuat(
                     boneIndex,
-                    sampleFrames,
-                    overSlotWeights,
+                    WXGBMakeClassicFrameSet(sampleFrames, overSlotWeights),
                     totalFrameCount,
                     pageWidth,
                     pageHeight,
@@ -1014,8 +1258,7 @@ void WXGBApplyVertexAnimation(
         {
             WXGBSampleBlendedPosRotDualQuat(
                 boneIndex,
-                sampleFrames,
-                sampleWeights,
+                frameSet,
                 totalFrameCount,
                 pageWidth,
                 pageHeight,
@@ -1046,7 +1289,7 @@ void WXGBApplyVertexAnimation(
             row2);
 #endif
 #else
-#if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK)
+#if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE) || defined(WXGB_LAYER_MASK) || defined(WXGB_PRECOMPUTED_FRAMES)
 #if defined(WXGB_LAYER_MASK)
         if (useLayerMask)
         {
@@ -1065,8 +1308,7 @@ void WXGBApplyVertexAnimation(
             {
                 WXGBSampleBlendedMatrixRows(
                     boneIndex,
-                    sampleFrames,
-                    baseSlotWeights,
+                    WXGBMakeClassicFrameSet(sampleFrames, baseSlotWeights),
                     totalFrameCount,
                     pageWidth,
                     pageHeight,
@@ -1082,8 +1324,7 @@ void WXGBApplyVertexAnimation(
             {
                 WXGBSampleBlendedMatrixRows(
                     boneIndex,
-                    sampleFrames,
-                    overSlotWeights,
+                    WXGBMakeClassicFrameSet(sampleFrames, overSlotWeights),
                     totalFrameCount,
                     pageWidth,
                     pageHeight,
@@ -1166,8 +1407,7 @@ void WXGBApplyVertexAnimation(
         {
             WXGBSampleBlendedMatrixRows(
                 boneIndex,
-                sampleFrames,
-                sampleWeights,
+                frameSet,
                 totalFrameCount,
                 pageWidth,
                 pageHeight,
@@ -1193,113 +1433,37 @@ void WXGBApplyVertexAnimation(
         blendedRow2 += row2 * influenceWeight;
     }
 
-    float4 sourcePosition = float4(positionOS, 1.0);
-    positionOS = float3(
-        dot(blendedRow0, sourcePosition),
-        dot(blendedRow1, sourcePosition),
-        dot(blendedRow2, sourcePosition));
-    normalOS = normalize(float3(
-        dot(blendedRow0.xyz, normalOS),
-        dot(blendedRow1.xyz, normalOS),
-        dot(blendedRow2.xyz, normalOS)));
-    tangentOS.xyz = normalize(float3(
-        dot(blendedRow0.xyz, tangentOS.xyz),
-        dot(blendedRow1.xyz, tangentOS.xyz),
-        dot(blendedRow2.xyz, tangentOS.xyz)));
+    WXGBApplySkinningRows(blendedRow0, blendedRow1, blendedRow2,
+        positionOS, normalOS, tangentOS);
+#else
+#if defined(WXGB_PRECOMPUTED_FRAMES)
+    int totalFrameCount =
+        max(1, WXGBRoundNonNegative(_PositionTextureLayout.z));
+    WXGBFrameSet vatFrameSet = WXGBUnpackPrecomputedFrameSet(totalFrameCount);
+    WXGBSampleBlendedVertexData(
+        vertexId,
+        positionOS,
+        vatFrameSet,
+        positionOS,
+        normalOS,
+        tangentOS);
+    return;
 #else
 #if defined(WXGB_CROSS_FADE) || defined(WXGB_FORCE_CROSS_FADE)
     if (layeredMotionEnabled > 0.5)
     {
-        float3 layeredPosition = 0.0;
-        float3 layeredNormal = 0.0;
-        float4 layeredTangent = 0.0;
-
-        if (layerClipWeights.x > 0.0001)
-        {
-            float3 samplePosition;
-            float3 sampleNormal;
-            float4 sampleTangent;
-            WXGBLoadVertexData(
-                vertexId,
-                WXGBResolveFrame(
-                    currentClipData,
-                    layerPlaybackStartTimes.x),
-                positionOS,
-                samplePosition,
-                sampleNormal,
-                sampleTangent);
-            layeredPosition +=
-                samplePosition * layerClipWeights.x;
-            layeredNormal += sampleNormal * layerClipWeights.x;
-            layeredTangent +=
-                sampleTangent * layerClipWeights.x;
-        }
-        if (layerClipWeights.y > 0.0001)
-        {
-            float3 samplePosition;
-            float3 sampleNormal;
-            float4 sampleTangent;
-            WXGBLoadVertexData(
-                vertexId,
-                WXGBResolveFrame(
-                    nextClipData,
-                    layerPlaybackStartTimes.y),
-                positionOS,
-                samplePosition,
-                sampleNormal,
-                sampleTangent);
-            layeredPosition +=
-                samplePosition * layerClipWeights.y;
-            layeredNormal += sampleNormal * layerClipWeights.y;
-            layeredTangent +=
-                sampleTangent * layerClipWeights.y;
-        }
-        if (layerClipWeights.z > 0.0001)
-        {
-            float3 samplePosition;
-            float3 sampleNormal;
-            float4 sampleTangent;
-            WXGBLoadVertexData(
-                vertexId,
-                WXGBResolveFrame(
-                    layerClipData2,
-                    layerPlaybackStartTimes.z),
-                positionOS,
-                samplePosition,
-                sampleNormal,
-                sampleTangent);
-            layeredPosition +=
-                samplePosition * layerClipWeights.z;
-            layeredNormal += sampleNormal * layerClipWeights.z;
-            layeredTangent +=
-                sampleTangent * layerClipWeights.z;
-        }
-        if (layerClipWeights.w > 0.0001)
-        {
-            float3 samplePosition;
-            float3 sampleNormal;
-            float4 sampleTangent;
-            WXGBLoadVertexData(
-                vertexId,
-                WXGBResolveFrame(
-                    layerClipData3,
-                    layerPlaybackStartTimes.w),
-                positionOS,
-                samplePosition,
-                sampleNormal,
-                sampleTangent);
-            layeredPosition +=
-                samplePosition * layerClipWeights.w;
-            layeredNormal += sampleNormal * layerClipWeights.w;
-            layeredTangent +=
-                sampleTangent * layerClipWeights.w;
-        }
-
-        positionOS = layeredPosition;
-        normalOS = normalize(layeredNormal);
-        tangentOS = float4(
-            normalize(layeredTangent.xyz),
-            layeredTangent.w < 0.0 ? -1.0 : 1.0);
+        int4 layerFrames = int4(
+            layerClipWeights.x > 0.0001 ? WXGBResolveFrame(currentClipData, layerPlaybackStartTimes.x) : 0,
+            layerClipWeights.y > 0.0001 ? WXGBResolveFrame(nextClipData, layerPlaybackStartTimes.y) : 0,
+            layerClipWeights.z > 0.0001 ? WXGBResolveFrame(layerClipData2, layerPlaybackStartTimes.z) : 0,
+            layerClipWeights.w > 0.0001 ? WXGBResolveFrame(layerClipData3, layerPlaybackStartTimes.w) : 0);
+        WXGBSampleBlendedVertexData(
+            vertexId,
+            positionOS,
+            WXGBMakeClassicFrameSet(layerFrames, layerClipWeights),
+            positionOS,
+            normalOS,
+            tangentOS);
         return;
     }
 #endif
@@ -1360,7 +1524,8 @@ void WXGBApplyVertexAnimation(
     tangentOS = float4(
         normalize(bakedTangent.xyz),
         bakedTangent.w < 0.0 ? -1.0 : 1.0);
-#endif
+#endif  // WXGB_PRECOMPUTED_FRAMES
+#endif  // WXGB_ANY_SKINNING_DATA
 }
 
 #endif

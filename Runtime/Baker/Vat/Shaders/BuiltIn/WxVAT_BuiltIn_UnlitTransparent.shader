@@ -61,10 +61,12 @@ Shader "Hidden/WxVAT/BuiltIn/UnlitTransparent"
             #pragma fragment frag
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:32
             #pragma shader_feature_local _ WXGB_SKINNING_DATA WXGB_SKINNING_POS_ROT
             #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
             #pragma shader_feature_local _ WXGB_CROSS_FADE
             #pragma shader_feature_local _ WXGB_LAYER_MASK
+            #pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
 
             #include "UnityCG.cginc"
             #include "../Includes/VertexAnimation.hlsl"

@@ -62,10 +62,12 @@ Shader "Hidden/WxVAT/BuiltIn/LegacyBumpedSpecular"
             CGPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:32
             #pragma shader_feature_local _ WXGB_SKINNING_DATA WXGB_SKINNING_POS_ROT
             #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
             #pragma shader_feature_local _ WXGB_CROSS_FADE
             #pragma shader_feature_local _ WXGB_LAYER_MASK
+            #pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
             #pragma multi_compile_fwdbase
             #pragma multi_compile_fog
             #pragma vertex WxVatLegacyVert
@@ -87,10 +89,12 @@ Shader "Hidden/WxVAT/BuiltIn/LegacyBumpedSpecular"
             CGPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:32
             #pragma shader_feature_local _ WXGB_SKINNING_DATA WXGB_SKINNING_POS_ROT
             #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
             #pragma shader_feature_local _ WXGB_CROSS_FADE
             #pragma shader_feature_local _ WXGB_LAYER_MASK
+            #pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
             #pragma multi_compile_fwdadd_fullshadows
             #pragma multi_compile_fog
             #pragma vertex WxVatLegacyVert
@@ -110,10 +114,12 @@ Shader "Hidden/WxVAT/BuiltIn/LegacyBumpedSpecular"
             CGPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:32
             #pragma shader_feature_local _ WXGB_SKINNING_DATA WXGB_SKINNING_POS_ROT
             #pragma shader_feature_local _ WXGB_PACKED_POSITION_DELTA10
             #pragma shader_feature_local _ WXGB_CROSS_FADE
             #pragma shader_feature_local _ WXGB_LAYER_MASK
+            #pragma shader_feature_local _ WXGB_PRECOMPUTED_FRAMES
             #pragma multi_compile_shadowcaster
             #pragma vertex WxVatLegacyShadowVert
             #pragma fragment WxVatLegacyShadowFrag
