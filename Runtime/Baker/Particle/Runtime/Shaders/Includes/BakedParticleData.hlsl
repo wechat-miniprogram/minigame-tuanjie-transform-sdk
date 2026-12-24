@@ -218,9 +218,18 @@ bool WXPBResolvePayloadAddress(
     if (layoutId != WXPB_PAYLOAD_LAYOUT) return false;
     layoutId = WXPB_PAYLOAD_LAYOUT;
 #endif
+#if defined(WXPB_MESH_SLOT_RANGE) && !UNITY_ANY_INSTANCING_ENABLED && !defined(WXPB_PAYLOAD_LAYOUT) && defined(WXPB_IS_PLANE_COUNT_LAYOUT)
+    // A second lookup for a continuous particle can lower 5/8/13 to
+    // subnormal float bit patterns on GLES. Validate against the generated
+    // registry, then keep the numeric stride from the bound block map.
+    if (!WXPB_IS_PLANE_COUNT_LAYOUT(layoutId))
+        return false;
+    int stride = layoutId;
+#else
     int stride = WXPBLayoutStride(layoutId);
     if (stride == 0)
         return false;
+#endif
     int partitionBase = (int)round(blockMap.w) * WXPB_BAKED_SLOT_BLOCK_SIZE;
     if (slot < 0 || slot >= (int)round(block.y))
         return false;

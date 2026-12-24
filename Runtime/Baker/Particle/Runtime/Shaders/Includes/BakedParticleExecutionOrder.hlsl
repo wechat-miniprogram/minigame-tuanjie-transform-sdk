@@ -79,16 +79,23 @@ int WXPBResolveOrderSlot(int ordinal, int frame, float4 batch, float4 orderParam
 }
 
 // Mesh and Billboard use the same original-slot record. Mesh starts at draw-local zero.
-#if defined(WXPB_LEGACY_PARTICLE_ORDER_TEXTURE)
 int WXPBResolveMeshExecutionSlot(int instance, int frame, float4 batch, float4 orderParams)
 {
+#if defined(WXPB_MESH_SLOT_RANGE) && !UNITY_ANY_INSTANCING_ENABLED
+    // DrawMesh has no instance ID. Existing generated adapters pass either -1 or 0 here.
+    // Resolve local ordinal zero before applying the original slot base or GPU order.
+    if (batch.y != 1.0) return -1;
+    instance = 0;
+#endif
+#if defined(WXPB_LEGACY_PARTICLE_ORDER_TEXTURE)
     if (frame < 0 || instance < 0 || instance >= (int)round(batch.y)) return -1;
+#endif
 #if (defined(WXPB_PARTICLE_ORDER) || defined(WXPB_MESH_SLOT_RANGE)) && !defined(WXPB_TRAIL_INPUT) && defined(WXPB_GPU_PARTICLE_ORDER_TEXTURE)
     if (orderParams.x == 2)
         return WXPBResolveGpuOrderSlot(instance, frame, batch, orderParams,
             (int)round(orderParams.w), 0);
 #endif
-#if defined(WXPB_PARTICLE_ORDER) && !defined(WXPB_GPU_PARTICLE_ORDER_TEXTURE)
+#if defined(WXPB_LEGACY_PARTICLE_ORDER_TEXTURE) && defined(WXPB_PARTICLE_ORDER) && !defined(WXPB_GPU_PARTICLE_ORDER_TEXTURE)
     if (orderParams.x != 1 || orderParams.z != frame || orderParams.y < batch.y ||
         orderParams.y != round(orderParams.y) || orderParams.w < 0 || orderParams.w != round(orderParams.w) ||
         orderParams.w + instance >= orderParams.y) return -1;
@@ -104,16 +111,4 @@ int WXPBResolveMeshExecutionSlot(int instance, int frame, float4 batch, float4 o
     return orderParams.x == 0 ? (int)round(batch.x) + instance : -1;
 #endif
 }
-
-#else
-int WXPBResolveMeshExecutionSlot(int instance, int frame, float4 batch, float4 orderParams)
-{
-#if (defined(WXPB_PARTICLE_ORDER) || defined(WXPB_MESH_SLOT_RANGE)) && !defined(WXPB_TRAIL_INPUT) && defined(WXPB_GPU_PARTICLE_ORDER_TEXTURE)
-    if (orderParams.x == 2)
-        return WXPBResolveGpuOrderSlot(instance, frame, batch, orderParams,
-            (int)round(orderParams.w), 0);
-#endif
-    return orderParams.x == 0 ? (int)round(batch.x) + instance : -1;
-}
-#endif
 #endif

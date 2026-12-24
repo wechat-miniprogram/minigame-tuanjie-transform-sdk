@@ -79,10 +79,11 @@ Shader "Universal Render Pipeline/_Baked_Lit"
 
     SubShader
     {
+        // URP 12 exposes the passes used here; URP 14-only keywords/includes are version-gated below.
         PackageRequirements
         {
-            "com.unity.render-pipelines.universal": "14.0.12"
-            "com.unity.render-pipelines.core": "14.0.12"
+            "com.unity.render-pipelines.universal": "12.0.0"
+            "com.unity.render-pipelines.core": "12.0.0"
         }
         HLSLINCLUDE
         #define WXPB_USE_PLAYBACK_CBUFFER 1
@@ -132,7 +133,10 @@ Shader "Universal Render Pipeline/_Baked_Lit"
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile _ _LIGHT_LAYERS
             #pragma multi_compile _ _FORWARD_PLUS
+            // URP 14 (Unity 2022.2+) adds rendering-layer keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #endif
             #pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
             #pragma multi_compile _ SHADOWS_SHADOWMASK
             #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
@@ -162,6 +166,7 @@ Shader "Universal Render Pipeline/_Baked_Lit"
                 return output;
             }
 
+            #if defined(UNIVERSAL_WRITE_RENDERING_LAYERS_PRAGMAS_INCLUDED)
             void WXPBLitFragment(Varyings input, out half4 color : SV_Target0
                 #ifdef _WRITE_RENDERING_LAYERS
                     , out float4 renderingLayers : SV_Target1
@@ -174,6 +179,13 @@ Shader "Universal Render Pipeline/_Baked_Lit"
                     #endif
                 );
             }
+            #else
+            // URP 12's LitPassFragment returns the target colour instead of using out parameters.
+            half4 WXPBLitFragment(Varyings input) : SV_Target
+            {
+                return LitPassFragment(input);
+            }
+            #endif
             ENDHLSL
         }
 
@@ -238,7 +250,10 @@ Shader "Universal Render Pipeline/_Baked_Lit"
             #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
+            // URP 14 (Unity 2022.2+) adds rendering-layer keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #endif
             #pragma multi_compile_instancing
             #include "../Includes/BakedUrpLitVertex.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
@@ -257,9 +272,10 @@ Shader "Universal Render Pipeline/_Baked_Lit"
                     return empty;
                 }
                 source.positionOS.w = 1.0;
+source.texcoord = uv; // URP 12's DepthNormalsVertex builds output.uv from texcoord.
                 Varyings output = DepthNormalsVertex(source);
-                #if defined(REQUIRES_UV_INTERPOLATOR)
-                    output.uv = uv;
+                #if UNITY_VERSION < 202220 || defined(REQUIRES_UV_INTERPOLATOR)
+                output.uv = uv; // Already contains source ST; do not apply it twice.
                 #endif
                 return output;
             }

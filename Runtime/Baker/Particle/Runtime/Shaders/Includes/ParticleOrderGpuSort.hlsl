@@ -31,6 +31,8 @@ WXPB_DECLARE_SORT_INPUT_UINT;
 #define WXPB_SORT_FLAG_FALLBACK 4.0
 #define WXPB_SORT_FLAG_CAMERA_PLANE 8.0
 #define WXPB_SORT_FLAG_AGE_INPUT 32.0
+#define WXPB_SORT_FLAG_REMAINING_LIFETIME 64.0
+#define WXPB_SORT_FLAG_MESH_RAW_ORDINAL 128.0
 
 struct WXPBSortVertexOutput
 {
@@ -158,13 +160,27 @@ uint4 WXPBSortGenerateRecord(WXPB_PAYLOAD_SOURCE(payload), uint2 coord, float4 s
 
     if (WXPBSortIsAgeMode(mode))
     {
-        if ((sortFlags & (int)WXPB_SORT_FLAG_AGE_INPUT) == 0)
+        int requiredAgeFlags = ((int)WXPB_SORT_FLAG_AGE_INPUT) |
+            ((int)WXPB_SORT_FLAG_REMAINING_LIFETIME);
+        if ((sortFlags & requiredAgeFlags) != requiredAgeFlags)
             return uint4(3u, 0u, tie, (uint)globalSlot);
-        float age = WXPBLoadPayloadField(
+        float lifetime = WXPBLoadPayloadField(
             payload, address, WXPB_BAKED_ROW_RENDERER_STATE).a;
-        bool validAge = isfinite(age) && age >= 0.0;
-        float ageKey = mode == WXPB_SORT_MODE_OLDEST ? age : -age;
-        return uint4(validAge ? 0u : 3u, validAge ? WXPBSortOrderedKey(ageKey) : 0u, tie, (uint)globalSlot);
+        bool validLifetime = isfinite(lifetime) && lifetime > 0.0;
+        bool oldest = mode == WXPB_SORT_MODE_OLDEST;
+        float ageKey = oldest ? -lifetime : lifetime;
+        uint raw = (uint)localSlot;
+        if ((sortFlags & (int)WXPB_SORT_FLAG_MESH_RAW_ORDINAL) != 0)
+        {
+            float ordinalInput = WXPBLoadPayloadField(
+                payload, address, WXPB_BAKED_ROW_NATIVE_POSITION).x;
+            if (!isfinite(ordinalInput) || ordinalInput < 0.0 ||
+                ordinalInput >= (float)slotCount || ordinalInput != round(ordinalInput))
+                return uint4(3u, 0u, tie, (uint)globalSlot);
+            raw = (uint)ordinalInput;
+        }
+        tie = oldest ? (uint)(slotCount - 1) - raw : raw;
+        return uint4(validLifetime ? 0u : 3u, validLifetime ? WXPBSortOrderedKey(ageKey) : 0u, tie, (uint)globalSlot);
     }
     if (!spatial)
         return uint4(mode == WXPB_SORT_MODE_NONE ? 0u : 3u,

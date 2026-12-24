@@ -17,7 +17,11 @@ void WXPBResolveStretchAxes(float3 velocity, float3 position, float3 cameraPosit
     side = cross(position - cameraPosition, direction);
     side -= planeNormal * dot(side, planeNormal);
     float sideLength = length(side);
-    side = sideLength > 1e-8 ? side / sideLength : cameraRight;
+    // When the view is parallel to the velocity the cross product is degenerate.
+    // Native keeps the Stretch quad edge-on there (zero visible width), so fall back
+    // to the view direction (width parallel to view) instead of cameraRight, which
+    // would draw a visible quad from a camera looking along the velocity.
+    side = sideLength > 1e-8 ? side / sideLength : planeNormal;
     sizeAxis = hasNativeSizeAxis ? sizeAxis : direction;
 }
 
@@ -68,8 +72,11 @@ WXPBBillboardOffsets WXPBResolveBillboardOffsets(int renderMode, int renderAlign
 {
     // Single-corner callers supply false, so the auxiliary samples compile out.
     WXPBBillboardOffsets offsets = (WXPBBillboardOffsets)0;
-    // Preserve the low-speed fallback and evaluate all samples with the same axes.
-    if (renderMode == WXPB_RENDER_MODE_STRETCH && dot(velocity, velocity) > 1e-6)
+    // Keep the near-zero billboard fallback and evaluate all samples with the same axes.
+    // Native Stretch still stretches along a tiny (nonzero) velocity; the old 1e-6
+    // squared-speed gate sent such systems through the billboard fallback, which made
+    // them face the camera instead of staying edge-on from the side.
+    if (renderMode == WXPB_RENDER_MODE_STRETCH && dot(velocity, velocity) > 1e-12)
     {
         float3 side;
         WXPBResolveStretchAxes(velocity, position, cameraPosition, cameraRight, cameraUp,
@@ -253,6 +260,23 @@ void WXPBResolveBillboardAlignmentBasis(
 
     if (renderAlignment == WXPB_RENDER_ALIGNMENT_VIEW)
     {
+        // View consumes the full particle rotation: X/Y tilt turns the camera
+        // plane out of plane; reducing it to a Z/W roll would drop that tilt.
+        // The stored Z half-angle is the opposite handedness of the View roll
+        // contract; flip it before applying the full quaternion (X/Y stay).
+        float4 viewRotation = float4(particleRotation.x, particleRotation.y, -particleRotation.z, particleRotation.w);
+        float3 qr = WXPBRotateByQuaternion(float3(1.0, 0.0, 0.0), viewRotation);
+        float3 qu = WXPBRotateByQuaternion(float3(0.0, 1.0, 0.0), viewRotation);
+        right = cameraPlaneRight * qr.x + cameraPlaneUp * qr.y + cameraPlaneForward * qr.z;
+        up = cameraPlaneRight * qu.x + cameraPlaneUp * qu.y + cameraPlaneForward * qu.z;
+        // Local/World View keeps raw payload size (0=Local, 1=World, 2=Custom);
+        // Hierarchy projects the node scale onto the camera-plane basis instead.
+        // Custom simulation keeps its existing converted-size path.
+        if ((int)WXPB_PROP_SOURCE_SPACES.x <= 1 && (int)WXPB_PROP_SOURCE_SPACES.y == 0)
+        {
+            right *= length(mul((float3x3)objectToWorld, right));
+            up *= length(mul((float3x3)objectToWorld, up));
+        }
         return;
     }
 
@@ -278,6 +302,15 @@ void WXPBResolveBillboardAlignmentBasis(
         float3 nodeUp = WXPBRotateByQuaternion(
             float3(0.0, 1.0, 0.0),
             particleRotation);
+
+        // World simulation stores the rotation converted by sourceToNode (the
+        // node world inverse); undo that conversion before the node matrix is
+        // applied again for the Local alignment basis.
+        if ((int)WXPB_PROP_SOURCE_SPACES.x == 1)
+        {
+            nodeRight = normalize(mul((float3x3)objectToWorld, nodeRight));
+            nodeUp = normalize(mul((float3x3)objectToWorld, nodeUp));
+        }
 
         // Preserve the complete parent-chain linear transform. Normalizing
         // would silently remove hierarchy scale.

@@ -3,6 +3,7 @@ Shader "Hidden/ParticleBaker/ParticleOrderGpuGenerate"
 {
     SubShader
     {
+        Tags { "WXPBLifetimeOrder"="RemainingRaw" }
         ZTest Always
         ZWrite Off
         Cull Off

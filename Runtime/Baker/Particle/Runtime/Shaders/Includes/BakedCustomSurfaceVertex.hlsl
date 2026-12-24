@@ -1,6 +1,25 @@
 #ifndef WXPB_BAKED_CUSTOM_SURFACE_VERTEX_INCLUDED
 #define WXPB_BAKED_CUSTOM_SURFACE_VERTEX_INCLUDED
 #include "BakedUrpSurfaceVertex.hlsl"
+#include "BakedAtlasTile.hlsl"
+
+// Explicit 2D main-Atlas contract. The caller owns the final source UV and
+// sampler declaration. The same helper works in fixed and generated targets.
+#define WXPB_SAMPLE_MAIN_ATLAS(page, pageSampler, sourceUV) \
+    WXPBSampleCustomMainAtlas(TEXTURE2D_ARGS(page, pageSampler), WXPB_PROP_ATLAS_SAMPLING, sourceUV)
+
+// Packed tiles own the padded edge. Dedicated pages keep native filtering/mips.
+float4 WXPBSampleCustomMainAtlas(TEXTURE2D_PARAM(page, pageSampler), float4 sampling, float2 sourceUV)
+{
+#if defined(WXPB_PARTICLE_ATLAS) && defined(WXPB_PACKED_ATLAS)
+    WXPBAtlasTile tile;
+    tile.pixels = WXPB_PROP_ATLAS_PIXELS;
+    tile.sampling = sampling;
+    return WXPBSampleTile(TEXTURE2D_ARGS(page, pageSampler), tile, WXPB_PROP_ATLAS_SIZE.xy, sourceUV);
+#else
+    return SAMPLE_TEXTURE2D(page, pageSampler, sourceUV);
+#endif
+}
 
 // Only adapters declaring Particle UV may call this bridge. Capture omitted the
 // material ST before the ordinary Atlas remap, so its inverse returns raw UV/TSA.

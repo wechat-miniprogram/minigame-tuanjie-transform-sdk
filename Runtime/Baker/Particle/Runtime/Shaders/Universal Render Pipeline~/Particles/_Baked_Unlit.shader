@@ -6,6 +6,7 @@ Shader "Universal Render Pipeline/Particles/_Baked_Unlit"
     Properties
     {
         [HideInInspector] _WXPBBaseAtlasArray("Base Map Atlas Array", 2DArray) = "" {} // WXPB-GENERATED:BaseAtlasArray:0
+        [HideInInspector] _WXPBTrailAlphaFade("Local Trail alpha fade", Vector) = (0,0,0,0) // WXPB-GENERATED:TrailAlphaFade:0
         [HideInInspector] _WXPBTrailEnabled("Playback geometry input", Float) = 0 // WXPB-GENERATED:TrailEnabled:0
         [HideInInspector] _trail_payload("Trail payload", 2D) = "black" {} // WXPB-GENERATED:TrailPayload:0
         [HideInInspector] _WXPBNormalDirectionValid("Source Normal Direction Valid", Float) = 0 // WXPB-GENERATED:NormalDirectionValid:0

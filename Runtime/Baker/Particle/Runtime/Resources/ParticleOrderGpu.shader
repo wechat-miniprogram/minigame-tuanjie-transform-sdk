@@ -2,6 +2,7 @@ Shader "Hidden/ParticleBaker/ParticleOrderGpu"
 {
     SubShader
     {
+        Tags { "WXPBLifetimeOrder"="RemainingRaw" }
         Pass
         {
             Name "SortGenerate"

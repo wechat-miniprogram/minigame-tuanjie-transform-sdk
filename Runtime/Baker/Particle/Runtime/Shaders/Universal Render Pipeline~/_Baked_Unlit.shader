@@ -50,8 +50,8 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
     {
         PackageRequirements
         {
-            "com.unity.render-pipelines.universal": "14.0.12"
-            "com.unity.render-pipelines.core": "14.0.12"
+            "com.unity.render-pipelines.universal": "12.0.0"
+            "com.unity.render-pipelines.core": "12.0.0"
         }
         HLSLINCLUDE
         #define WXPB_USE_PLAYBACK_CBUFFER 1
@@ -96,7 +96,7 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
             // Material Keywords
             #pragma shader_feature_local_fragment _SURFACE_TYPE_TRANSPARENT
             #pragma shader_feature_local_fragment _ALPHATEST_ON
-            #pragma shader_feature_local_fragment _ALPHAMODULATE_ON
+            #pragma shader_feature_local_fragment _ _ALPHAPREMULTIPLY_ON _ALPHAMODULATE_ON
 
             // -------------------------------------
             // Unity defined keywords
@@ -105,7 +105,10 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile _ DEBUG_DISPLAY
             #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
+            // URP 14 (Unity 2022.2+) adds rendering-layer keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #endif
 
             //--------------------------------------
             // GPU Instancing
@@ -146,6 +149,7 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
                 return output;
             }
 
+            #if defined(UNIVERSAL_WRITE_RENDERING_LAYERS_PRAGMAS_INCLUDED)
             void WXPBUnlitPassFragment(Varyings input, out half4 color : SV_Target0
                 #ifdef _WRITE_RENDERING_LAYERS
                     , out float4 renderingLayers : SV_Target1
@@ -158,6 +162,13 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
                     #endif
                 );
             }
+            #else
+            // URP 12's UnlitPassFragment returns the target colour instead of using out parameters.
+            half4 WXPBUnlitPassFragment(Varyings input) : SV_Target
+            {
+                return UnlitPassFragment(input);
+            }
+            #endif
 
             ENDHLSL
         }
@@ -188,7 +199,7 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
             // -------------------------------------
             // Material Keywords
             #pragma shader_feature_local_fragment _ALPHATEST_ON
-            #pragma shader_feature_local_fragment _ALPHAMODULATE_ON
+            #pragma shader_feature_local_fragment _ _ALPHAPREMULTIPLY_ON _ALPHAMODULATE_ON
 
             // -------------------------------------
             // Unity defined keywords
@@ -196,7 +207,10 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            // URP 14 (Unity 2022.2+) adds rendering-layer keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #endif
 
             //--------------------------------------
             // GPU Instancing
@@ -206,7 +220,95 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
             // -------------------------------------
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl"
+            #if UNITY_VERSION >= 202220
             #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitGBufferPass.hlsl"
+            #else
+            // URP 12 has no UnlitGBufferPass.hlsl. Reproduce the unlit GBuffer
+            // contract with the URP 12 ShaderLibrary surface available there.
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Unlit.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityGBuffer.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float2 uv : TEXCOORD0;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            void InitializeInputData(Varyings input, out InputData inputData)
+            {
+                inputData = (InputData)0;
+                inputData.normalWS = NormalizeNormalPerPixel(input.normalWS);
+                inputData.positionWS = float3(0, 0, 0);
+                inputData.viewDirectionWS = half3(0, 0, 1);
+                inputData.shadowCoord = 0;
+                inputData.fogCoord = 0;
+                inputData.vertexLighting = half3(0, 0, 0);
+                inputData.bakedGI = half3(0, 0, 0);
+                inputData.normalizedScreenSpaceUV = 0;
+                inputData.shadowMask = half4(1, 1, 1, 1);
+            }
+
+            Varyings UnlitPassVertex(Attributes input)
+            {
+                Varyings output = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+                VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
+                output.positionCS = vertexInput.positionCS;
+                output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
+                VertexNormalInputs normalInput = GetVertexNormalInputs(input.normalOS);
+                output.normalWS = normalInput.normalWS;
+                return output;
+            }
+
+            FragmentOutput UnlitPassFragment(Varyings input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                half4 texColor = SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap));
+                half3 color = texColor.rgb * _BaseColor.rgb;
+                half alpha = texColor.a * _BaseColor.a;
+                // URP 14's AlphaDiscard returns the clipped alpha; URP 12's returns void.
+                #if UNITY_VERSION >= 202220
+                alpha = AlphaDiscard(alpha, _Cutoff);
+                #else
+                AlphaDiscard(alpha, _Cutoff);
+                #endif
+                #if defined(_ALPHAPREMULTIPLY_ON) || defined(_ALPHAMODULATE_ON)
+                    color *= alpha;
+                #endif
+
+                InputData inputData;
+                InitializeInputData(input, inputData);
+                #ifdef _DBUFFER
+                    ApplyDecalToBaseColor(input.positionCS, color);
+                #endif
+
+                SurfaceData surfaceData = (SurfaceData)0;
+                surfaceData.albedo = color;
+                surfaceData.alpha = alpha;
+                #if defined(_SCREEN_SPACE_OCCLUSION)
+                    float2 normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                    AmbientOcclusionFactor aoFactor = GetScreenSpaceAmbientOcclusion(normalizedScreenSpaceUV);
+                    surfaceData.occlusion = aoFactor.directAmbientOcclusion;
+                #else
+                    surfaceData.occlusion = 1;
+                #endif
+                return SurfaceDataToGbuffer(surfaceData, inputData, float3(0, 0, 0), kLightingInvalid);
+            }
+            #endif
             #include "../Includes/BakedUrpSurfaceVertex.hlsl"
 
             Varyings WXPBUnlitPassVertex(WXPBSurfaceAttributes input)
@@ -333,7 +435,10 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
             // Universal Pipeline keywords
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT // forward-only variant
             #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
+            // URP 14 (Unity 2022.2+) adds rendering-layer keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #endif
 
             //--------------------------------------
             // GPU Instancing
@@ -365,9 +470,14 @@ Shader "Universal Render Pipeline/_Baked_Unlit"
                 source.positionOS.w = 1;
                 source.normal = normal;
                 source.tangentOS = tangent;
+                #if UNITY_VERSION >= 202220
+                source.texcoord = uv;
+                #endif
                 Varyings output = DepthNormalsVertex(source);
+                #if UNITY_VERSION >= 202220
                 #if defined(_ALPHATEST_ON)
                 output.uv = uv; // Row3 already applied BaseMap ST.
+                #endif
                 #endif
                 return output;
             }

@@ -2,13 +2,17 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
 {
     Properties
     {
+        [HideInInspector] _WXPBScreenSize("Source Screen Size Limits", Vector) = (-1,-1,0,0) // WXPB-GENERATED:ScreenSize:0
         [HideInInspector] _WXPBScaleBias("Baked Data Decode", Vector) = (0,1,0,0) // WXPB-GENERATED:ScaleBias:0
         [HideInInspector] _WXPBAtlasPixels("Source Atlas Pixels", Vector) = (0,0,0,0) // WXPB-GENERATED:AtlasPixels:0
         [HideInInspector] _WXPBAtlasSampling("Source Atlas Sampling", Vector) = (0,0,0,0) // WXPB-GENERATED:AtlasSampling:0
         [HideInInspector] _WXPBAtlasSize("Logical Atlas Size", Vector) = (0,0,0,0) // WXPB-GENERATED:AtlasSize:0
         [HideInInspector] _WXPBAtlasLod("Source Atlas LOD", Vector) = (0,0,0,0) // WXPB-GENERATED:AtlasLod:0
         [HideInInspector] _payload("Particle Payload", 2DArray) = "black" {} // WXPB-GENERATED:Payload:0
-        [HideInInspector] _MainTex ("Main Atlas", 2D) = "white" {}
+        [HideInInspector] _WXPBTrailAlphaFade("Local Trail alpha fade", Vector) = (0,0,0,0) // WXPB-GENERATED:TrailAlphaFade:0
+        [HideInInspector] _WXPBTrailEnabled("Playback geometry input", Float) = 0 // WXPB-GENERATED:TrailEnabled:0
+        [HideInInspector] _trail_payload("Trail payload", 2D) = "black" {} // WXPB-GENERATED:TrailPayload:0
+        _MainTex ("Source Texture / Particle Atlas", 2D) = "white" {}
         _NoiseTex("Noise Texture", 2D) = "white" {} // WXPB-GENERATED:NoiseTex:0
         _NoiseStrength("Noise Strength", Range(0, 1)) = 0.0 // WXPB-GENERATED:NoiseStrength:0
         _TintColor ("Legacy Particle Tint", Color) = (0.5, 0.5, 0.5, 0.5)
@@ -53,11 +57,10 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
 
             // Step S-06 修复: CGPROGRAM → HLSLPROGRAM，兼容 URP SRP Batcher
             HLSLPROGRAM
-            #pragma multi_compile_local _ WXPB_PARTICLE_ORDER
+            #pragma multi_compile_local _ WXPB_PARTICLE_ORDER WXPB_TRAIL_INPUT
             #include "../../Includes/WXPBShaderProperties.generated.hlsl"
             #pragma vertex vert
             #pragma shader_feature_local _ WXPB_PACKED_ATLAS
-            #pragma shader_feature_local _ WXPB_STRAIGHT_TEXTURE WXPB_PREMULTIPLIED_TEXTURE WXPB_ALPHA_MASK_TINT WXPB_MULTIPLY_TINT
             #pragma fragment frag
             #pragma target 3.5
             #pragma shader_feature_local _ SOFTPARTICLES_ON
@@ -75,7 +78,9 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
             // ============================================================
             // Textures (在 CBUFFER 外声明，符合 URP 规范)
             // ============================================================
+#if !defined(WXPB_TRAIL_INPUT)
             WXPB_DECLARE_PAYLOAD_SAMPLER;
+#endif
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
 
@@ -97,6 +102,9 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
                 WXPB_DECLARE_CAMERA_UP;
                 WXPB_DECLARE_CAMERA_POS;
 #endif
+                WXPB_DECLARE_SCREEN_SIZE;
+                WXPB_DECLARE_TRAIL_ALPHA_FADE;
+                WXPB_DECLARE_TRAIL_ENABLED;
                 WXPB_DECLARE_SCALE_BIAS; // x=useFallback(0/1), y=decodeScale, z=decodeBias
 #if !defined(WXPB_USE_PLAYBACK_CBUFFER) || !WXPB_USE_PLAYBACK_CBUFFER
                 WXPB_DECLARE_BATCH_PARAMS; // x=slotBase, y=batchSlotCount
@@ -116,9 +124,13 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
                 float4 _MainTex_TexelSize;
             CBUFFER_END
             #include "../../Includes/BakedAtlasSampling.hlsl"
-            #if defined(WXPB_PARTICLE_ORDER)
-                #include "../../Includes/BakedParticleExecutionOrder.hlsl"
-            #endif
+#if defined(WXPB_PARTICLE_ORDER) && !defined(WXPB_TRAIL_INPUT)
+            #include "../../Includes/BakedParticleExecutionOrder.hlsl"
+#endif
+#if defined(WXPB_TRAIL_INPUT)
+            #include "../../Includes/BakedTrailData.hlsl"
+            #include "../../Includes/BakedTrailReconstruction.hlsl"
+#endif
 
             // ============================================================
             // Structs
@@ -133,7 +145,11 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
             struct v2f
             {
                 float4 pos      : SV_POSITION;
+#if defined(WXPB_TRAIL_INPUT)
+                float4 color : COLOR;
+#else
                 nointerpolation half4 color : COLOR;
+#endif
                 float2 uv       : TEXCOORD0;
                 float4 projPos  : TEXCOORD1;
                 float fogFactor : TEXCOORD2;
@@ -147,6 +163,7 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
             /// Step S-05 修复: 改用 LOAD_TEXTURE2D (texelFetch) 整数坐标采样
             /// 避免 iOS 13 Safari tex2Dlod + highp 崩溃，以及 Mali 精度误差
             /// </summary>
+#if !defined(WXPB_TRAIL_INPUT)
             float4 SamplePayload(WXPBPayloadAddress address, int row)
             {
                 float4 s = WXPBLoadPayloadField(
@@ -156,6 +173,7 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
                     s = s * WXPB_PROP_SCALE_BIAS.y + WXPB_PROP_SCALE_BIAS.z;
                 return s;
             }
+#endif
 
             // ============================================================
             // Vertex Shader
@@ -166,6 +184,25 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
                 // slot exits cannot leave backend-dependent undefined values.
                 v2f o = (v2f)0;
 
+#if defined(WXPB_TRAIL_INPUT)
+                {
+                    int corner = (int)round(v.topology.z);
+                    if (WXPB_PROP_TRAIL_ENABLED != 1 || corner < 0 ||
+                        corner >= WXPBTrailCountValue || WXPBTrailFrameValue < 0)
+                    { o.pos = float4(0, 0, 0, 1); return o; }
+                    WXPBBakedTrailData trail = WXPBLoadBakedTrailData(WXPBTrailFrameValue, corner);
+                    float2 surfaceUV;
+                    float3 world = WXPBReconstructStraightTrail(trail, WXPB_PROP_RUNTIME_OBJECT_TO_WORLD, UNITY_MATRIX_V, surfaceUV);
+                    o.pos = TransformWorldToHClip(world);
+                    o.color = trail.color;
+                    o.uv = surfaceUV * _MainTex_ST.xy + _MainTex_ST.zw;
+                    o.projPos = ComputeScreenPos(o.pos);
+                    o.projPos.z = -TransformWorldToView(world).z;
+                    o.fogFactor = ComputeFogFactor(o.pos.z);
+                    return o;
+                }
+
+#else
                 // ---- Step 1: 从 payload 采样当前帧的粒子数据 ----
                 int localSlotIndex = (int)round(v.topology.z);
                 int batchSlotCount = (int)round(WXPB_PROP_BATCH_PARAMS.y);
@@ -346,6 +383,7 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
                 o.uv = uvRect.xy + sourceUV * uvRect.zw;
 
                 return o;
+#endif
             }
 
             // ============================================================
@@ -353,7 +391,11 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
             // ============================================================
             half4 frag(v2f i) : SV_Target
             {
+#if defined(WXPB_TRAIL_INPUT)
+                half4 texColor = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+#else
                 half4 texColor = WXPBSampleAtlas(i.uv);
+#endif
                 half4 particle = half4(i.color);
                 float fade = 1.0;
 #ifdef SOFTPARTICLES_ON
@@ -362,21 +404,6 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
                 fade = saturate(_InvFade * (sceneDepth - i.projPos.z));
 #endif
 
-#if defined(WXPB_STRAIGHT_TEXTURE) || defined(WXPB_PREMULTIPLIED_TEXTURE)
-                // Preserve the unshifted alpha mask. RGB uses the same UV when
-                // the source material's time-dependent displacement is omitted.
-                half4 col = particle * texColor;
-                col.a *= fade;
-    #if defined(WXPB_PREMULTIPLIED_TEXTURE)
-                col.rgb *= col.a;
-    #endif
-#elif defined(WXPB_ALPHA_MASK_TINT)
-                particle.a *= fade;
-                half4 col = 4.0h * particle * half4(_TintColor) * (texColor.a * particle.a);
-#elif defined(WXPB_MULTIPLY_TINT)
-                texColor.rgb *= particle.rgb * half3(_TintColor.rgb);
-                half4 col = lerp(half4(0.5h, 0.5h, 0.5h, 0.5h), texColor, texColor.a * particle.a);
-#else
                 // Built-in source: Particle Add.shader
                 //   fixed4 col = 2.0f * i.color * _TintColor *
                 //                tex2D(_MainTex, i.texcoord);
@@ -389,13 +416,12 @@ Shader "Legacy Shaders/Particles/_Baked_Additive"
                 half4 col = 2.0h * particle *
                     half4(_TintColor) * texColor;
                 col.a = saturate(col.a) * fade;
-#endif
 
                 // Step W-11 修复: 噪声通过 shader_feature 静态变体控制
                 // 用 material.EnableKeyword("NOISE_ON") / DisableKeyword 切换
                 col.rgb = WXPBApplyNoiseOverlay(col.rgb, i.uv, WXPB_PROP_TIME_PARAM.z, WXPB_PROP_NOISE_STRENGTH);
 
-#if !defined(WXPB_STRAIGHT_TEXTURE) && !defined(WXPB_MULTIPLY_TINT) && (defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2))
+#if defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2)
                 // Built-in Additive fogs towards black because the blend
                 // mode is SrcAlpha One.
                 col.rgb = MixFogColor(

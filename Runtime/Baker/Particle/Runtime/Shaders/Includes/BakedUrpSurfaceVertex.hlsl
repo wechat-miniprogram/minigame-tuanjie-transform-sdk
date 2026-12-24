@@ -345,8 +345,15 @@ bool WXPBReconstructUrpMeshVertex(WXPBSurfaceAttributes input, out float3 positi
     float3 x = right * rx.x + up * rx.y + forward * rx.z;
     float3 y = right * ry.x + up * ry.y + forward * ry.z;
     float3 z = right * rz.x + up * rz.y + forward * rz.z;
-    float determinant = dot(x, cross(y,z));
-    float orientation = determinant < 0 ? -1 : 1;
+    // A singular Local matrix cannot round-trip through TransformWorldToObject.
+    // Use the already-known object-space particle basis for position, normal and tangent.
+    bool singularLocal = alignment == WXPB_RENDER_ALIGNMENT_LOCAL &&
+        abs(dot(right, cross(up, forward))) < 1e-12;
+    float3 basisX = singularLocal ? rx : x;
+    float3 basisY = singularLocal ? ry : y;
+    float3 basisZ = singularLocal ? rz : z;
+    float basisDeterminant = dot(basisX, cross(basisY, basisZ));
+    float orientation = basisDeterminant < 0 ? -1 : 1;
     float3 pivot = WXPBLoadUrpSurfaceField(address, WXPB_BAKED_ROW_PIVOT).xyz;
     #if defined(WXPB_MESH_COMMON_INPUT)
         WXPBCommonMeshInput meshInput;
@@ -364,20 +371,31 @@ bool WXPBReconstructUrpMeshVertex(WXPBSurfaceAttributes input, out float3 positi
         float3 meshBoundsSize = WXPB_PROP_VTF_PARAMS.yzw;
     #endif
     float3 vertex = meshPosition + pivot * float3(1,1,-1) * meshBoundsSize;
-    positionOS = TransformWorldToObject(center + x * vertex.x + y * vertex.y + z * vertex.z);
+    if (singularLocal)
+        positionOS = data.position + rx * vertex.x + ry * vertex.y + rz * vertex.z;
+    else
+        positionOS = TransformWorldToObject(center + x * vertex.x + y * vertex.y + z * vertex.z);
     // Inverse-transpose normal and transformed tangent, including non-uniform scale.
     // A flat Mesh can still draw with a zero scale axis; keep its varyings finite.
-    float3 normal = (cross(y,z) * meshNormal.x + cross(z,x) * meshNormal.y +
-        cross(x,y) * meshNormal.z) * orientation;
-    float3 fallbackNormal = cross(x,y);
+    float3 normal = (cross(basisY,basisZ) * meshNormal.x + cross(basisZ,basisX) * meshNormal.y +
+        cross(basisX,basisY) * meshNormal.z) * orientation;
+    float3 fallbackNormal = cross(basisX,basisY);
     normal = dot(normal,normal) > 1e-20 ? normalize(normal) :
         (dot(fallbackNormal,fallbackNormal) > 1e-20 ? normalize(fallbackNormal) : float3(0,0,1));
-    float3 tangent = x * meshTangent.x + y * meshTangent.y + z * meshTangent.z;
+    float3 tangent = basisX * meshTangent.x + basisY * meshTangent.y + basisZ * meshTangent.z;
     tangent = dot(tangent,tangent) > 1e-20 ? normalize(tangent) :
-        (dot(x,x) > 1e-20 ? normalize(x) : float3(1,0,0));
-    normalOS = TransformWorldToObjectNormal(normal);
+        (dot(basisX,basisX) > 1e-20 ? normalize(basisX) : float3(1,0,0));
     float handedness = abs(meshTangent.w) > .5 ? meshTangent.w : 1;
-    tangentOS = float4(TransformWorldToObjectDir(tangent), handedness * orientation * GetOddNegativeScale());
+    if (singularLocal)
+    {
+        normalOS = normal;
+        tangentOS = float4(tangent, handedness * orientation);
+    }
+    else
+    {
+        normalOS = TransformWorldToObjectNormal(normal);
+        tangentOS = float4(TransformWorldToObjectDir(tangent), handedness * orientation * GetOddNegativeScale());
+    }
     // Mesh topology already owns UV0. A zero-area TSA rectangle is not a
     // valid source UV domain and collapses the mesh to a single texel column;
     // use the complete Mesh UV domain in source-tile space instead. Non-zero

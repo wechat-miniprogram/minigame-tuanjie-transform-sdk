@@ -7,6 +7,7 @@ Shader "Universal Render Pipeline/Particles/_Baked_Lit"
     Properties
     {
         [HideInInspector] _WXPBBaseAtlasArray("Base Map Atlas Array", 2DArray) = "" {} // WXPB-GENERATED:BaseAtlasArray:0
+        [HideInInspector] _WXPBTrailAlphaFade("Local Trail alpha fade", Vector) = (0,0,0,0) // WXPB-GENERATED:TrailAlphaFade:0
         [HideInInspector] _WXPBTrailEnabled("Playback geometry input", Float) = 0 // WXPB-GENERATED:TrailEnabled:0
         [HideInInspector] _trail_payload("Trail payload", 2D) = "black" {} // WXPB-GENERATED:TrailPayload:0
         [HideInInspector] _WXPBNormalDirectionValid("Source Normal Direction Valid", Float) = 0 // WXPB-GENERATED:NormalDirectionValid:0
@@ -116,10 +117,11 @@ Shader "Universal Render Pipeline/Particles/_Baked_Lit"
 
     SubShader
     {
+        // URP 12 exposes the passes used here; URP 14-only keywords/includes are version-gated below.
         PackageRequirements
         {
-            "com.unity.render-pipelines.universal": "14.0.12"
-            "com.unity.render-pipelines.core": "14.0.12"
+            "com.unity.render-pipelines.universal": "12.0.0"
+            "com.unity.render-pipelines.core": "12.0.0"
         }
         Tags
         {
@@ -194,7 +196,10 @@ Shader "Universal Render Pipeline/Particles/_Baked_Lit"
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
+            // URP 14 (Unity 2022.2+) adds foveated-rendering keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
+            #endif
 
             // -------------------------------------
             // Unity defined keywords

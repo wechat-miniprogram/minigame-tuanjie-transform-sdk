@@ -70,10 +70,11 @@ Shader "Universal Render Pipeline/_Baked_Simple Lit"
 
     SubShader
     {
+        // URP 12 exposes the passes used here; URP 14-only keywords/includes are version-gated below.
         PackageRequirements
         {
-            "com.unity.render-pipelines.universal": "14.0.12"
-            "com.unity.render-pipelines.core": "14.0.12"
+            "com.unity.render-pipelines.universal": "12.0.0"
+            "com.unity.render-pipelines.core": "12.0.0"
         }
         HLSLINCLUDE
         #define WXPB_USE_PLAYBACK_CBUFFER 1
@@ -142,8 +143,14 @@ Shader "Universal Render Pipeline/_Baked_Simple Lit"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
+            // URP 14 (Unity 2022.2+) adds foveated-rendering keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
+            #endif
+            // URP 14 (Unity 2022.2+) adds rendering-layer keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #endif
 
             // -------------------------------------
             // Unity defined keywords
@@ -196,6 +203,7 @@ Shader "Universal Render Pipeline/_Baked_Simple Lit"
                 return output;
             }
 
+            #if defined(UNIVERSAL_WRITE_RENDERING_LAYERS_PRAGMAS_INCLUDED)
             void WXPBLitPassFragmentSimple(Varyings input, out half4 color : SV_Target0
                 #ifdef _WRITE_RENDERING_LAYERS
                     , out float4 renderingLayers : SV_Target1
@@ -208,6 +216,13 @@ Shader "Universal Render Pipeline/_Baked_Simple Lit"
                     #endif
                 );
             }
+            #else
+            // URP 12's LitPassFragmentSimple returns the target colour instead of using out parameters.
+            half4 WXPBLitPassFragmentSimple(Varyings input) : SV_Target
+            {
+                return LitPassFragmentSimple(input);
+            }
+            #endif
 
             ENDHLSL
         }
@@ -331,7 +346,10 @@ Shader "Universal Render Pipeline/_Baked_Simple Lit"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
+            // URP 14 (Unity 2022.2+) adds rendering-layer keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #endif
 
             // -------------------------------------
             // Unity defined keywords
@@ -492,7 +510,10 @@ Shader "Universal Render Pipeline/_Baked_Simple Lit"
             #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
 
             // Universal Pipeline keywords
+            // URP 14 (Unity 2022.2+) adds rendering-layer keyword pragmas; URP 12 has no such file.
+            #if UNITY_VERSION >= 202220
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #endif
 
             //--------------------------------------
             // GPU Instancing
@@ -524,9 +545,10 @@ Shader "Universal Render Pipeline/_Baked_Simple Lit"
                 source.positionOS.w = 1;
                 source.normal = normal;
                 source.tangentOS = tangent;
+                source.texcoord = uv; // URP 12's DepthNormalsVertex builds output.uv from texcoord.
                 Varyings output = DepthNormalsVertex(source);
-                #if defined(REQUIRES_UV_INTERPOLATOR)
-                output.uv = uv; // Row3 already applied BaseMap ST.
+                #if UNITY_VERSION < 202220 || defined(REQUIRES_UV_INTERPOLATOR)
+                output.uv = uv; // Row3 already applied BaseMap ST; do not apply it twice.
                 #endif
                 return output;
             }

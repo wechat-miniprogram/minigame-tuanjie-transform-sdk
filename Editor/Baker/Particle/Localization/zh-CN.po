@@ -341,6 +341,12 @@ msgstr "打开 Player Settings"
 msgid "Atlas"
 msgstr "图集"
 
+msgid "Enable Atlas Packing"
+msgstr "启用合图"
+
+msgid "Combine compatible textures on shared pages. Turn off to keep individual textures and their mipmaps. Rebake to apply."
+msgstr "将兼容纹理合并到共享图集。关闭后保留独立纹理和原有 Mip 层级。重新烘焙后生效。"
+
 msgid "Enable Atlas Optimization"
 msgstr "启用图集优化"
 
@@ -449,3 +455,50 @@ msgstr "按图块计算。示例为达到共享源纹理尺寸上限的方图。
 msgid "{0} px per side ({1} × {1} source)"
 msgstr "每侧 {0} px（{1} × {1} 源图）"
 
+msgid "Third Party"
+msgstr "第三方工具"
+
+msgid "Automatic custom Shader recognition requires DXC on a Windows x64 or macOS Editor."
+msgstr "自动识别自定义 Shader 需要在 Windows x64 或 macOS 编辑器中启用 DXC。"
+
+msgid "DXC library location"
+msgstr "DXC 库位置"
+
+msgid "Unity Editor DXC location"
+msgstr "Unity 编辑器 DXC 位置"
+
+msgid "Unity Editor DXC passed the HLSL check. Automatic custom Shader recognition is enabled."
+msgstr "Unity 编辑器 DXC 已通过 HLSL 解析检测，已启用自定义 Shader 自动识别。"
+
+msgid "Unity Editor DXC is available. Check to enable automatic custom Shader recognition."
+msgstr "Unity 编辑器 DXC 可用。勾选即可启用自定义 Shader 自动识别。"
+
+msgid "No DXC library passed verification. Check the error below."
+msgstr "没有 DXC 库通过校验，请查看下方错误信息。"
+
+msgid "Project DXC is available. Check to enable automatic custom Shader recognition."
+msgstr "工程本地 DXC 可用。勾选即可启用自定义 Shader 自动识别。"
+
+msgid "Automatic custom Shader recognition is off. Check to enable the DXC library shipped with the Unity Editor."
+msgstr "自定义 Shader 自动识别未开启。勾选可启用 Unity 编辑器自带的 DXC 库。"
+
+msgid "Downloading and verifying Microsoft DXC…"
+msgstr "正在下载并校验 Microsoft DXC…"
+
+msgid "Download again"
+msgstr "重新下载"
+
+msgid "DXC passed the HLSL check. Automatic custom Shader recognition is enabled."
+msgstr "DXC 已通过 HLSL 解析检测，已启用自定义 Shader 自动识别。"
+
+msgid "Automatic custom Shader recognition is off. Check to download DXC (51 MiB) or enable the matching local x64 DLL."
+msgstr "自定义 Shader 自动识别未开启。勾选可下载 DXC（51 MiB），或启用已放入下方位置的同版本 x64 DLL。"
+
+msgid "Bundled Microsoft DXC passed the HLSL check. Automatic custom Shader recognition is enabled."
+msgstr "包内 Microsoft DXC 已通过 HLSL 解析检测，已启用自定义 Shader 自动识别。"
+
+msgid "Bundled Microsoft DXC is available. Check to enable automatic custom Shader recognition."
+msgstr "包内 Microsoft DXC 可用。勾选即可启用自定义 Shader 自动识别。"
+
+msgid "Bundled DLL location"
+msgstr "包内 DLL 位置"

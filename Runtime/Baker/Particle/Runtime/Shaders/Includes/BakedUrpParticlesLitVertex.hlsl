@@ -10,6 +10,7 @@
 #define WXPBParticlesLitAttributes WXPBSurfaceAttributes
 
 #if defined(WXPB_TRAIL_INPUT)
+WXPB_DECLARE_TRAIL_ALPHA_FADE;
 WXPB_DECLARE_TRAIL_ENABLED;
 #include "BakedTrailData.hlsl"
 #include "BakedTrailReconstruction.hlsl"

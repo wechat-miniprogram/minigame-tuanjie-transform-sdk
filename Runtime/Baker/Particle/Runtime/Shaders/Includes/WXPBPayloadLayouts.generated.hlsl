@@ -67,6 +67,8 @@ float4 WXPBDecodeCompleteParticleRecord(WXPB_PAYLOAD_SOURCE(payload), WXPBPayloa
 }
 #endif
 
+#define WXPB_IS_PLANE_COUNT_LAYOUT(id) (((id) == 5) || ((id) == 8) || ((id) == 13))
+
 int WXPBLayoutStride(int layoutId)
 {
 #if defined(WXPB_PAYLOAD_LAYOUT)

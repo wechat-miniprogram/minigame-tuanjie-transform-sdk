@@ -73,7 +73,7 @@ int WXPBTrailPrefixStart(WXPBBakedTrailData data, bool local, out float3 previou
     return 0;
 }
 
-float3 WXPBReconstructStraightTrail(WXPBBakedTrailData data, float4x4 objectToWorld, float4x4 worldToView, out float2 surfaceUV)
+float3 WXPBReconstructStraightTrail(inout WXPBBakedTrailData data, float4x4 objectToWorld, float4x4 worldToView, out float2 surfaceUV)
 {
     surfaceUV = data.uv;
     int first = data.firstCorner, pointIndex = data.pointIndex, count = data.pointCount;
@@ -210,7 +210,32 @@ float3 WXPBReconstructStraightTrail(WXPBBakedTrailData data, float4x4 objectToWo
     float scale = length(mul((float3x3)objectToWorld, float3(1,0,0)));
     float t=twoPoint && pointIndex>0 ? shortLength/max(shortLength,1e-6) : 0;
 #if defined(WXPB_TRAIL_LOCAL_STRETCH_UV)
+    // Local Stretch uses cumulative distances after the current view transform.
+    // Never use the join-direction fallback or the width polynomial as arc length.
     if (twoPoint) surfaceUV.x = t;
+    else if (pointIndex == 0) surfaceUV.x = 0;
+    else
+    {
+        float3 previousPoint = WXPBTrailLocalViewPoint(data.frame, first, 0);
+        precise float total = 0;
+        float prefix = 0;
+        [loop] for (int pointOrdinal = 1; pointOrdinal < count; pointOrdinal++)
+        {
+            float3 nextPoint = WXPBTrailLocalViewPoint(data.frame, first, pointOrdinal);
+            total += length(previousPoint - nextPoint);
+            if (pointOrdinal == pointIndex) prefix = total;
+            previousPoint = nextPoint;
+        }
+        surfaceUV.x = prefix / max(total, 1e-6);
+    }
+    float2 fade = WXPB_PROP_TRAIL_ALPHA_FADE.xy;
+    UNITY_BRANCH if (fade.y > fade.x)
+    {
+        int2 head = WXPBResolveTrailCorner(data.frame, first);
+        float headAlpha = WXPBLoadTrailField(head, WXPB_TRAIL_FIELD_COLOR).a;
+        float2 bytes = floor(saturate((fade.y - float2(data.uv.x, surfaceUV.x)) / (fade.y - fade.x)) * 255 + .5);
+        if (headAlpha == 1 && bytes.x == round(data.color.a * 255)) data.color.a = bytes.y * (1.0 / 255.0);
+    }
 #endif
     float4 poly=data.widthPolynomial;
     float width=((poly.x*t+poly.y)*t+poly.z)*t+poly.w;

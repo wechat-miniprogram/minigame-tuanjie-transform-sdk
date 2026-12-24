@@ -13,6 +13,7 @@ Shader "Legacy Shaders/Particles/_Baked_Alpha Blended"
         // from ParticlePayloadDescriptor.payload into the generated material.
         [HideInInspector] _payload("Particle Payload", 2DArray) = "black" {} // WXPB-GENERATED:Payload:0
         // Bake saves the geometry input role in the body or Trail material.
+        [HideInInspector] _WXPBTrailAlphaFade("Local Trail alpha fade", Vector) = (0,0,0,0) // WXPB-GENERATED:TrailAlphaFade:0
         [HideInInspector] _WXPBTrailEnabled("Playback geometry input", Float) = 0 // WXPB-GENERATED:TrailEnabled:0
         [HideInInspector] _trail_payload("Trail payload", 2D) = "black" {} // WXPB-GENERATED:TrailPayload:0
 
@@ -188,6 +189,7 @@ Shader "Legacy Shaders/Particles/_Baked_Alpha Blended"
                 WXPB_DECLARE_ATLAS_SIZE;
                 WXPB_DECLARE_ATLAS_LOD;
                 float4 _MainTex_TexelSize;
+                WXPB_DECLARE_TRAIL_ALPHA_FADE;
                 WXPB_DECLARE_TRAIL_ENABLED;
             CBUFFER_END
             #include "../../Includes/BakedAtlasSampling.hlsl"
