@@ -22,8 +22,8 @@
     }
   ],
   "plugins": {
-    "WXGameKit": {
-      "version": "1.3.21",
+    "UnityPlugin": {
+      "version": "dev-f49c5df1bd83a1d9b1a735d89379d8e2",
       "provider": "wxe5a48f1ed5f544b7",
       "contexts": [
         {

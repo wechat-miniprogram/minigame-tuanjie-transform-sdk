@@ -40,7 +40,7 @@ const mod = {
             return GameGlobal.TextureCompressedFormat;
         }
         
-        const isSupportEmscriptenGLX = wx.env.isSuppportEmscriptenGLX || wx.env.isSupportEmscriptenGLX;
+        const isSupportEmscriptenGLX = wx.env.isSupportEmscriptenGLX;
         const isWebGL2 = GameGlobal.managerConfig.contextConfig.contextType === 2;
         let finalContextType = isWebGL2 ? 'webgl2' : 'webgl';
         if (isSupportEmscriptenGLX) {
