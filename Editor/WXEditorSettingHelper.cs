@@ -61,24 +61,58 @@ namespace WeChatWASM
             foldInstantGame = false;
 
             projectRootPath = System.IO.Path.GetFullPath(Application.dataPath + "/../");
+
+            // 首个 delayCall 在启动阶段（含窗口布局恢复）结束后才会派发，用于解除 OnFocus 的延后保护
+            EditorApplication.delayCall += () =>
+            {
+                m_StartupCompleted = true;
+            };
         }
 
         private static WXEditorScriptObject config;
         private static bool m_EnablePerfTool = false;
+        private static bool m_StartupCompleted = false;
+        private static bool m_LoadDataScheduled = false;
 
         public void OnFocus()
         {
+            // 团结引擎恢复窗口布局（WindowLayout.LoadWindowLayout）期间，会通过
+            // BuildPlayerWindow.OnFocus -> WeixinPackageHelpers.OnPackageFocus 同步回调到这里。
+            // 若此时同步执行 loadData() -> UnityUtil.GetEditorConf() -> WxSDKEnvInit() -> AssetDatabase.Refresh()，
+            // 会在布局反序列化中途重入资源刷新，导致布局加载失败（No windows found in layout，UUM-61195）。
+            // 编辑器启动阶段先推迟到当前帧末执行；启动完成后的正常聚焦保持原有同步行为。
+            if (!m_StartupCompleted)
+            {
+                if (m_LoadDataScheduled)
+                {
+                    return;
+                }
+                m_LoadDataScheduled = true;
+                EditorApplication.delayCall += () =>
+                {
+                    m_LoadDataScheduled = false;
+                    loadData();
+                };
+                return;
+            }
             loadData();
         }
 
         public void OnLostFocus()
         {
+            if (config == null)
+            {
+                return;
+            }
             saveData();
         }
 
         public void OnDisable()
         {
-            EditorUtility.SetDirty(config);
+            if (config != null)
+            {
+                EditorUtility.SetDirty(config);
+            }
         }
 
         public Texture tex;

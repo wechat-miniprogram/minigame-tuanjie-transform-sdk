@@ -1,4 +1,4 @@
-using System.Text;
+using System;
 using System.Text.RegularExpressions;
 using UnityEngine;
 
@@ -6,8 +6,9 @@ namespace WeChatWASM
 {
     /// <summary>
     /// 重写 root build.gradle：
-    ///   - 保留原始工程里的 AGP classpath 行（不主动升级版本）
-    ///   - 保留 Kotlin classpath 行（如有）
+    ///   - 兼容 V2 legacy buildscript classpath 与 V3 plugins {} DSL
+    ///   - 仅采信有效数字 AGP 版本（拒绝 x.x.x 等占位符，保留 -alpha/-rc 后缀）
+    ///   - 保留 Kotlin classpath 或 plugins DSL 中的 Kotlin 版本
     ///   - 注入 buildscript {} + allprojects {}（含 AHP SDK plugin 依赖）
     ///   - 保留 task clean 块（如有）
     ///   - 幂等：检测到 buildWVAPlugin 则跳过
@@ -18,6 +19,20 @@ namespace WeChatWASM
         public string Name => "RootBuildGradleRewrite";
 
         private const string IdempotencyMarker = "buildWVAPlugin";
+
+        private const string KotlinPluginIdPattern =
+            @"(?:org\.jetbrains\.kotlin\.(?:android|jvm|multiplatform|kapt)|" +
+            @"kotlin-(?:android|jvm|multiplatform|kapt))";
+
+        private static readonly Regex KotlinPluginsRegex = new Regex(
+            GradlePatchContext.GradleDeclarationPrefix +
+            @"\bid\s*(?:\(\s*)?['""]" + KotlinPluginIdPattern + @"['""]\s*\)?\s+" +
+            @"version\s*(?:\(\s*)?['""](" + GradlePatchContext.DependencyVersionPattern + @")['""]\s*\)?");
+
+        private static readonly Regex KotlinLegacyRegex = new Regex(
+            GradlePatchContext.GradleDeclarationPrefix +
+            @"\bclasspath\s*(?:\(\s*)?['""]org\.jetbrains\.kotlin:kotlin-gradle-plugin:(" +
+            GradlePatchContext.DependencyVersionPattern + @")['""]\s*\)?");
 
         // Gradle 模板：buildscript + allprojects 全量重写。
         // {0} = kotlinClasspathLine（含换行，或空字符串）
@@ -68,33 +83,19 @@ allprojects {{
                 return content;
             }
 
-            // Extract original AGP classpath line (preserve Unity's version, don't upgrade).
-            // Strategy 1: legacy buildscript format — classpath 'com.android.tools.build:gradle:x.x.x' / classpath "..."
-            string agpClasspath = ExtractLine(content,
-                @"classpath\s+['""]com\.android\.tools\.build:gradle:[^'""]*['""]");
+            // 和 GradlePatchContext 用同一套正则，保证检测和重写对 AGP 版本的判断一致
+            var pluginsDsl = GradlePatchContext.AgpPluginsRegex.Match(content);
+            var agpMatch = pluginsDsl.Success
+                ? pluginsDsl
+                : GradlePatchContext.AgpLegacyRegex.Match(content);
+            if (!agpMatch.Success)
+                throw new InvalidOperationException(
+                    "[RootBuildGradleRewritePatch] 无法从 build.gradle 解析有效的 AGP 版本" +
+                    "（plugins DSL 或 legacy classpath，x.x.x 等占位符不支持）。");
 
-            // Strategy 2: Unity 2022+ plugins DSL — id 'com.android.application' version '7.1.2' apply false
-            // Also supports double quotes and com.android.library.
-            // Convert to legacy classpath format for the buildscript {} rewrite.
-            if (string.IsNullOrEmpty(agpClasspath))
-            {
-                var pluginsDsl = Regex.Match(content,
-                    @"id\s+['""]com\.android\.(?:application|library)['""]\s+version\s+['""]([^'""]+)['""]");
-                if (pluginsDsl.Success)
-                {
-                    agpClasspath = "classpath 'com.android.tools.build:gradle:" +
-                                   pluginsDsl.Groups[1].Value + "'";
-                }
-            }
-
-            if (string.IsNullOrEmpty(agpClasspath))
-                Debug.LogWarning(
-                    "[AHP] RootBuildGradleRewritePatch: AGP classpath not found in original build.gradle; " +
-                    "buildscript.dependencies will have no AGP entry.");
-
-            // Extract Kotlin classpath line if present (supports single/double quotes).
-            string kotlinClasspath = ExtractLine(content,
-                @"classpath\s+['""]org\.jetbrains\.kotlin:kotlin-gradle-plugin:[^'""]*['""]");
+            string agpClasspath = "classpath 'com.android.tools.build:gradle:" +
+                                  agpMatch.Groups[1].Value + "'";
+            string kotlinClasspath = ExtractKotlinClasspath(content);
 
             // Extract task clean block if present.
             string taskClean = ExtractTaskCleanBlock(content);
@@ -103,9 +104,7 @@ allprojects {{
             string kotlinLine = string.IsNullOrEmpty(kotlinClasspath)
                 ? ""
                 : "            " + kotlinClasspath.TrimStart() + "\n";
-            string agpLine = string.IsNullOrEmpty(agpClasspath)
-                ? ""
-                : "        " + agpClasspath.TrimStart() + "\n";
+            string agpLine = "        " + agpClasspath + "\n";
 
             string result = string.Format(Template,
                 kotlinLine,
@@ -143,14 +142,22 @@ allprojects {{
                 return "Expected '" + IdempotencyMarker + "' not found after rewrite.";
             if (!content.Contains(ctx.LibraryDirName))
                 return "Expected library dir '" + ctx.LibraryDirName + "' not found in rewritten root build.gradle.";
+            if (!GradlePatchContext.AgpLegacyRegex.IsMatch(content))
+                return "Expected valid AGP classpath not found after rewrite.";
+
             return null;
         }
 
-        // Returns the first matching line (trimmed), or empty string if not found.
-        private static string ExtractLine(string content, string pattern)
+        private static string ExtractKotlinClasspath(string content)
         {
-            var m = Regex.Match(content, pattern, RegexOptions.Singleline);
-            return m.Success ? m.Value.Trim() : string.Empty;
+            var match = KotlinPluginsRegex.Match(content);
+            if (!match.Success)
+                match = KotlinLegacyRegex.Match(content);
+
+            return match.Success
+                ? "classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:" +
+                  match.Groups[1].Value + "'"
+                : string.Empty;
         }
 
         // Extracts the task clean(...) { ... } block, preserving original content.

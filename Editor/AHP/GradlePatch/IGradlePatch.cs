@@ -27,6 +27,24 @@ namespace WeChatWASM
         private string _kotlinVersion;
         private string _detectedAgp;
 
+        // 只认数字版本号，拒绝 x.x.x 占位符，允许 -alpha/-rc 等后缀
+        internal const string DependencyVersionPattern =
+            @"[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z][0-9A-Za-z.-]*)?";
+
+        // 从行首匹配，前缀遇到 // 或 /* 就停，跳过被注释掉的声明
+        internal const string GradleDeclarationPrefix =
+            @"(?m)^(?:(?!/[/*])[^\r\n])*?";
+
+        internal static readonly Regex AgpPluginsRegex = new Regex(
+            GradleDeclarationPrefix +
+            @"\bid\s*(?:\(\s*)?['""]com\.android\.(?:application|library)['""]\s*\)?\s+" +
+            @"version\s*(?:\(\s*)?['""](" + DependencyVersionPattern + @")['""]\s*\)?");
+
+        internal static readonly Regex AgpLegacyRegex = new Regex(
+            GradleDeclarationPrefix +
+            @"\bclasspath\s*(?:\(\s*)?['""]com\.android\.tools\.build:gradle:(" +
+            DependencyVersionPattern + @")['""]\s*\)?");
+
         public string SdkPluginVersion
         {
             get
@@ -94,23 +112,19 @@ namespace WeChatWASM
                 {
                     string content = System.IO.File.ReadAllText(rootBuildGradle);
 
-                    // Strategy 1: legacy buildscript classpath format
-                    var m = Regex.Match(content,
-                        @"com\.android\.tools\.build:gradle:([0-9]+\.[0-9]+(?:\.[0-9]+)?)");
-                    if (m.Success)
-                    {
-                        _detectedAgp = m.Groups[1].Value;
-                        Debug.Log("[GradlePatchContext] AGP version from build.gradle: " + _detectedAgp);
-                        return _detectedAgp;
-                    }
-
-                    // Strategy 2: plugins {} DSL — id 'com.android.application' version 'X.Y.Z'
-                    m = Regex.Match(content,
-                        @"id\s+['""]com\.android\.(?:application|library)['""]\s+version\s+['""]([0-9]+\.[0-9]+(?:\.[0-9]+)?)['""]");
+                    var m = AgpPluginsRegex.Match(content);
                     if (m.Success)
                     {
                         _detectedAgp = m.Groups[1].Value;
                         Debug.Log("[GradlePatchContext] AGP version from plugins DSL: " + _detectedAgp);
+                        return _detectedAgp;
+                    }
+
+                    m = AgpLegacyRegex.Match(content);
+                    if (m.Success)
+                    {
+                        _detectedAgp = m.Groups[1].Value;
+                        Debug.Log("[GradlePatchContext] AGP version from build.gradle: " + _detectedAgp);
                         return _detectedAgp;
                     }
                 }

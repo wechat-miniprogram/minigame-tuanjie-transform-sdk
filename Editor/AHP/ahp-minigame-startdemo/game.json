@@ -10,7 +10,7 @@
   ],
   "plugins": {
     "MiniGameAndroidHighPerformance": {
-      "version": "0.0.25",
+      "version": "0.0.26",
       "provider": "wx7397ecbc0b3bb0f3",
       "contexts": [
         {

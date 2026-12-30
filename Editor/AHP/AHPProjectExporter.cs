@@ -48,12 +48,6 @@ namespace WeChatWASM
             outputPath = GetApkOutputPath();
             UnityUtil.DelectDir(outputPath);
 
-            if (!Application.isBatchMode && !ShowConfirmDialog(outputPath))
-            {
-                isCancelBuild = true;
-                return false;
-            }
-
             if (!CreateDirectoryIfNotExists(Path.GetDirectoryName(outputPath)))
                 return false;
 
@@ -558,12 +552,6 @@ namespace WeChatWASM
         }
 
         // ── Helpers ────────────────────────────────────────────────────────────
-
-        private static bool ShowConfirmDialog(string outputPath)
-            => EditorUtility.DisplayDialog(
-                "打包 Android High Performance 小游戏",
-                "输出目录:\n" + Path.GetDirectoryName(outputPath),
-                "Build", "Cancel");
 
         /// <summary>
         /// GUI：弹出提示框，告知将被强制设置的 PlayerSettings 选项。

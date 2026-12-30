@@ -533,7 +533,7 @@ V2 支持的 `GameGlobal.manager.wasmsplit.*` 主包 / 子包动态加载能力�
 | 接口 | 必须在何时调用 | 原因 |
 |---|---|---|
 | `WXGameKit.network.setDataCDN(path)` | **`WXGameKit.loader.start()` 之前** | 启动流程里 `loadWasm`/`loadAsset`/预下载都会读取 `config.network.dataFileCDN` 拼接 URL。`start()` 一旦被调用，首资源包和 wasm 就开始按旧 CDN 下载，之后再改只对**后续**发起的请求生效，对已发起的任务无效。 |
-| `WXGameKit.network.preload.setPreloadList(list)` | 可以在 `start()` 之前，也可以在之后 | 启动前：建议直接写入 `WXGameKit.config.network.preload.preloadList`（或构建产物的 config.json），`loader.start()` 内部会自动调用 `setPreloadList` 消费它；启动后：动态调用此接口会立即触发预下载。源码依据：`emcc-loader.ts:106` 内 `preloadManager.setPreloadList(ConfigModule.getInstance().config.network.preload.preloadList)`。 |
+| `WXGameKit.network.preload.setPreloadList(list)` | 可以在 `start()` 之前，也可以在之后 | 启动前：建议直接写入 `WXGameKit.config.network.preload.preloadList`（或构建产物的 config.json），`loader.start()` 内部会自动调用 `setPreloadList` 消费它；启动后：动态调用此接口会立即触发预下载。 |
 
 **典型用法示例**：
 

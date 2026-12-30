@@ -2466,6 +2466,8 @@ var UnityLoader = (function () {
                     UnityEngine.Debug.Log("[WX] EnableRenderThread=false, skipping ConvertForThread");
                 }
                 convertDataPackage(false);
+                UnityEngine.Debug.LogFormat("[Converter] 提示：V3 与 V2 转换差异较大，若从 V2 升级，请先按迁移文档实施 V2 到 V3 的迁移：{0}",
+                    Path.Combine(UnityUtil.GetWxSDKRootPath(), "MIGRATION_FROM_V2.md"));
                 UnityEngine.Debug.LogFormat("[Converter] All done!");
                 //ShowNotification(new GUIContent("转换完成"));
                 Emit(LifeCycle.exportDone);

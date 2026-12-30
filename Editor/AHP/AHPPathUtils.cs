@@ -325,13 +325,24 @@ namespace WeChatWASM
         }
 
         internal static string GetSdkGradleDistRoot(string sdkRoot)
-            => Path.Combine(GetSdkAhpRoot(sdkRoot), GradlePatchDirectoryName, GradleDistDirectoryName);
+            => string.IsNullOrEmpty(sdkRoot)
+                ? string.Empty
+                : Path.Combine(
+                    GetSdkAhpRoot(sdkRoot),
+                    GradlePatchDirectoryName,
+                    GradleDistDirectoryName);
 
         internal static string GetSdkGradleWrapperTemplate(string sdkRoot, string templateName)
-            => Path.Combine(GetSdkGradleDistRoot(sdkRoot), templateName);
+            => string.IsNullOrEmpty(sdkRoot) || string.IsNullOrEmpty(templateName)
+                ? string.Empty
+                : Path.Combine(GetSdkGradleDistRoot(sdkRoot), templateName);
 
         internal static string GetSdkGradleDistributionDirectory(string sdkRoot, string gradleVersion)
-            => Path.Combine(GetSdkGradleDistRoot(sdkRoot), GradleDistributionPrefix + gradleVersion);
+            => string.IsNullOrEmpty(sdkRoot)
+                ? string.Empty
+                : Path.Combine(
+                    GetSdkGradleDistRoot(sdkRoot),
+                    GradleDistributionPrefix + gradleVersion);
 
         internal static string GetGradleExecutableName(bool isWindows)
             => isWindows ? GradleBatExecutableName : GradleExecutableName;

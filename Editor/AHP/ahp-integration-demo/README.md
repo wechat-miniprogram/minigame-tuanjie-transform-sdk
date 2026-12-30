@@ -85,7 +85,7 @@ your-minigame/
   ],
   "plugins": {
     "MiniGameAndroidHighPerformance": {
-      "version": "0.0.25",  // 插件版本号，不定期更新
+      "version": "0.0.26",  // 插件版本号，不定期更新
       "provider": "wx7397ecbc0b3bb0f3",                   // 固定 AppId
       "contexts": [{ "type": "isolatedContext" }]
     }

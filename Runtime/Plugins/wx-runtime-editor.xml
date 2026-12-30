@@ -243,19 +243,9 @@
             图像数据矩形的宽度
             </summary>
         </member>
-        <member name="F:WeChatWASM.CreateCameraOption.complete">
-            <summary>
-            接口调用结束的回调函数（调用成功、失败都会执行）
-            </summary>
-        </member>
         <member name="F:WeChatWASM.CreateCameraOption.devicePosition">
             <summary>
             摄像头朝向，值为 front, back
-            </summary>
-        </member>
-        <member name="F:WeChatWASM.CreateCameraOption.fail">
-            <summary>
-            接口调用失败的回调函数
             </summary>
         </member>
         <member name="F:WeChatWASM.CreateCameraOption.flash">
@@ -271,11 +261,6 @@
         <member name="F:WeChatWASM.CreateCameraOption.size">
             <summary>
             帧数据图像尺寸，值为 small, medium, large
-            </summary>
-        </member>
-        <member name="F:WeChatWASM.CreateCameraOption.success">
-            <summary>
-            接口调用成功的回调函数
             </summary>
         </member>
         <member name="F:WeChatWASM.CreateCameraOption.width">
@@ -9696,6 +9681,12 @@
             <param name="encryptedBase64">XOR 加密后的 Base64 字符串</param>
             <param name="keyBase64">密钥的 Base64 字符串</param>
             <returns>解密后的原始字符串</returns>
+        </member>
+        <member name="F:WeChatWASM.WxUnityWebRequest.UseSharedMemory">
+            <summary>全局默认开关（stub，仅保证编译；默认值与 Android 侧一致）。</summary>
+        </member>
+        <member name="F:WeChatWASM.WxWebSocket.UseSharedMemory">
+            <summary>全局默认开关（stub，仅保证编译；默认值与 Android 侧一致）。</summary>
         </member>
     </members>
 </doc>

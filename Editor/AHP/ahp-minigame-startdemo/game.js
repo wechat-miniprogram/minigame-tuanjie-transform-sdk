@@ -8,6 +8,22 @@ const config = require('./config.js');
 const Logger = require('./utils/logger.js');
 const { StateManager, GameState } = require('./utils/state-manager.js');
 
+// 与 wasm 启动插件共用 /usr 缓存，拉起 AHP 前暂停 wasm 清理，失败时恢复
+function pauseWasmCacheCleanup() {
+  try {
+    const wfs = (typeof GameGlobal !== 'undefined' && GameGlobal.WXGameKit && GameGlobal.WXGameKit.fs) || null;
+    if (wfs && typeof wfs.pause === 'function') wfs.pause();
+    else if (wfs && typeof wfs.stopScanTimer === 'function') wfs.stopScanTimer();
+  } catch (e) { /* ignore */ }
+}
+function resumeWasmCacheCleanup() {
+  try {
+    const wfs = (typeof GameGlobal !== 'undefined' && GameGlobal.WXGameKit && GameGlobal.WXGameKit.fs) || null;
+    if (wfs && typeof wfs.resume === 'function') wfs.resume();
+    else if (wfs && typeof wfs.startScanTimer === 'function') wfs.startScanTimer(300);
+  } catch (e) { /* ignore */ }
+}
+
 // ========== 初始化日志和状态管理 ==========
 const logger = new Logger('Game');
 const stateManager = new StateManager();
@@ -423,12 +439,16 @@ async function startAHPLaunch() {
 
   try {
     logger.info('enterLaunchFlow 开始');
+    // 拉起前暂停 wasm 缓存清理
+    pauseWasmCacheCleanup();
     await ahp.enterLaunchFlow();
 
     logger.info('enterLaunchFlow 完成，当前运行模式:', ahp.getStatus && ahp.getStatus());
     stateManager.forceSetState(GameState.LAUNCHED, '安卓高性能模式已启动');
   } catch (error) {
     logger.error('enterLaunchFlow 失败:', error);
+    // 拉起失败，恢复 wasm 缓存清理
+    resumeWasmCacheCleanup();
     stateManager.forceSetState(GameState.ERROR, '启动失败', formatAHPError(error));
   } finally {
     isLaunchFlowRunning = false;

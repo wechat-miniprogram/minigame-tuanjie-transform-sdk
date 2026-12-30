@@ -31,6 +31,24 @@
         <member name="M:WeChatWASM.BizBridge.UnregisterCallback(System.String)">
             注销常驻回调
         </member>
+        <member name="P:WeChatWASM.BizBridge.ShmemAvailable">
+            <summary>共享内存发送缓冲是否就绪（不可用时调用方应回退字符串通道）。</summary>
+        </member>
+        <member name="M:WeChatWASM.BizBridge.SendOneWayByShmem(System.String,System.String[],System.Int32,System.Byte[])">
+            <summary>
+            单向无返回（共享内存）。发送失败返回 false，调用方应回退到 <see cref="M:WeChatWASM.BizBridge.SendOneWay(System.String,System.Object[])"/>。
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.BizBridge.RegisterPersistentCallbackByShmem(System.String,System.Delegate,System.String[],System.Int32,System.Byte[])">
+            <summary>
+            常驻回调（共享内存）。回调签名需为 <c>Action&lt;string[], byte[]&gt;</c>，
+            第二个参数是 JS 侧回推的 payload 原始字节。
+            返回 null 表示共享内存不可用 / 容量不足，调用方应回退到 <see cref="M:WeChatWASM.BizBridge.RegisterPersistentCallback(System.String,System.Delegate,System.Object[])"/>。
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.BizBridge.HandleBizHostEventByShmem(System.String,System.Byte[])">
+            <summary>Host -> App 共享内存事件入口（由 WXSDKManagerHandler 转发）。</summary>
+        </member>
         <member name="M:WeChatWASM.BizBridge.RegisterSendMessageHandler(System.String,System.Action{System.String})">
             <summary>
             注册AHP 模式可被业务 JS 反向调用的 handler
@@ -278,19 +296,9 @@
             图像数据矩形的宽度
             </summary>
         </member>
-        <member name="F:WeChatWASM.CreateCameraOption.complete">
-            <summary>
-            接口调用结束的回调函数（调用成功、失败都会执行）
-            </summary>
-        </member>
         <member name="F:WeChatWASM.CreateCameraOption.devicePosition">
             <summary>
             摄像头朝向，值为 front, back
-            </summary>
-        </member>
-        <member name="F:WeChatWASM.CreateCameraOption.fail">
-            <summary>
-            接口调用失败的回调函数
             </summary>
         </member>
         <member name="F:WeChatWASM.CreateCameraOption.flash">
@@ -306,11 +314,6 @@
         <member name="F:WeChatWASM.CreateCameraOption.size">
             <summary>
             帧数据图像尺寸，值为 small, medium, large
-            </summary>
-        </member>
-        <member name="F:WeChatWASM.CreateCameraOption.success">
-            <summary>
-            接口调用成功的回调函数
             </summary>
         </member>
         <member name="F:WeChatWASM.CreateCameraOption.width">
@@ -9028,6 +9031,28 @@
             </summary>
             <returns>微信启动剧情交互句柄</returns>
         </member>
+        <member name="M:WeChatWASM.WXSDKManagerHandler.TryGetShmemSendBuffer(System.Int64@,System.Int32@)">
+            <summary>
+            读取 App -> Host 复用发送缓冲的 native 地址与容量。
+            框架可能稍后才注入地址，故每次都重新读；不可用时返回 false。
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WXSDKManagerHandler.AHPSendAppEventToHostByShmem(System.String,System.Byte[])">
+            <summary>
+            把 frame 写入共享内存并以二进制方式发给 Host。
+            返回 false 表示共享内存不可用 / 容量不足 / 底层抛错，调用方应回退到字符串通道。
+            </summary>
+        </member>
+        <member name="E:WeChatWASM.WXSDKManagerHandler.OnBizHostEventByShmem">
+            <summary>Host -> App 共享内存事件（eventName + 已拷贝出来的完整帧字节）。</summary>
+        </member>
+        <member name="M:WeChatWASM.WXSDKManagerHandler.AHPHostEventCallback.Invoke(System.String,UnityEngine.AndroidJavaObject[])">
+            <summary>
+            统一入口：AndroidJavaProxy 默认按「方法名 + C# 签名」反射派发，
+            但 onHostEventByShmem 的 long / int / boolean 在 Java 侧是装箱对象（Long / Integer / Boolean），
+            默认派发匹配不上，故这里手动按方法名拆箱后再分发。
+            </summary>
+        </member>
         <member name="M:WeChatWASM.WXTCPSocket.BindWifi(WeChatWASM.TCPSocketBindWifiOption)">
             <summary>
             [TCPSocket.bindWifi(Object options)](https://developers.weixin.qq.com/minigame/dev/api/network/tcp/TCPSocket.bindWifi.html)
@@ -9732,6 +9757,12 @@
             <param name="keyBase64">密钥的 Base64 字符串</param>
             <returns>解密后的原始字符串</returns>
         </member>
+        <member name="F:WeChatWASM.WxUnityWebRequest.UseSharedMemory">
+            <summary>
+            全局默认开关：新建请求是否走共享内存（IPC）通道传输 body。
+            默认 true，走共享内存通道；如需走字符串（base64）通道请显式设为 false。
+            </summary>
+        </member>
         <member name="T:WeChatWASM.WxUnityWebRequest.Result">
             <summary>
             请求结果，推荐用 result 判定，isHttpError/isNetworkError 已 Deprecated。
@@ -9767,6 +9798,13 @@
             <summary>
             对齐 UnityWebRequest.ClearCookieCache()。wx.request 不暴露 cookie 控制，这里为空实现，
             仅保证业务代码调用处不报编译错。
+            </summary>
+        </member>
+        <member name="P:WeChatWASM.WxUnityWebRequest.useSharedMemory">
+            <summary>
+            本请求是否走共享内存（IPC）通道传输 body（请求体 / 响应体）。
+            默认取全局 <see cref="F:WeChatWASM.WxUnityWebRequest.UseSharedMemory"/>，可在 SendWebRequest 之前单独覆盖。
+            共享内存不可用或超出缓冲容量时会自动回退到字符串（base64）通道。
             </summary>
         </member>
         <member name="P:WeChatWASM.WxUnityWebRequest.timeout">
@@ -9895,6 +9933,19 @@
             对齐 UnityWebRequestTexture.GetTexture(string, bool nonReadable)。
             nonReadable=true 时构造 non-readable Texture2D（LoadImage 第二参 markNonReadable=true），
             节省内存但业务层无法读回像素。
+            </summary>
+        </member>
+        <member name="F:WeChatWASM.WxWebSocket.UseSharedMemory">
+            <summary>
+            全局默认开关：新建连接是否走共享内存（IPC）通道传输二进制数据。
+            默认 true，走共享内存通道；如需走字符串（base64）通道请显式设为 false。
+            </summary>
+        </member>
+        <member name="P:WeChatWASM.WxWebSocket.useSharedMemory">
+            <summary>
+            本连接是否走共享内存（IPC）通道传输二进制数据（发送 / 接收）。
+            默认取全局 <see cref="F:WeChatWASM.WxWebSocket.UseSharedMemory"/>，可在 ConnectAsync 之前单独覆盖。
+            共享内存不可用或超出缓冲容量时会自动回退到字符串（base64）通道。
             </summary>
         </member>
     </members>
