@@ -9025,6 +9025,16 @@
         <member name="T:WeChatWASM.WXSDKManagerHandler.SyncFunctionResultTable">
             <summary>同步接口结果表（functionName → 结果），内部加锁。</summary>
         </member>
+        <member name="M:WeChatWASM.WXSDKManagerHandler.EnsureInstanceId``1(System.String,System.Collections.Generic.Dictionary{System.String,``0},System.String)">
+            <summary>
+            编辑器环境或创建失败时拿不到实例 id，用本地 id 占位，避免重复的空 key 让 Dictionary.Add 抛异常
+            </summary>
+        </member>
+        <member name="M:WeChatWASM.WXSDKManagerHandler.GetGameClubButtonConf(WeChatWASM.WXCreateGameClubButtonParam)">
+            <summary>
+            AHP 会把参数原样传给 wx.createGameClubButton，枚举需先转成字符串（WebGL 在 game-club.js 里转换）
+            </summary>
+        </member>
         <member name="M:WeChatWASM.WXSDKManagerHandler.GetLaunchOperaHandler">
             <summary>
             获取启动剧情C#侧交互句柄
@@ -9048,9 +9058,8 @@
         </member>
         <member name="M:WeChatWASM.WXSDKManagerHandler.AHPHostEventCallback.Invoke(System.String,UnityEngine.AndroidJavaObject[])">
             <summary>
-            统一入口：AndroidJavaProxy 默认按「方法名 + C# 签名」反射派发，
-            但 onHostEventByShmem 的 long / int / boolean 在 Java 侧是装箱对象（Long / Integer / Boolean），
-            默认派发匹配不上，故这里手动按方法名拆箱后再分发。
+            统一入口：按方法名直接取参数分发，不走 AndroidJavaProxy 默认的反射派发。
+            默认实现会释放 javaArgs，重写后须自行 Dispose，否则高频事件可能在 GC 回收前耗尽 JNI global ref。
             </summary>
         </member>
         <member name="M:WeChatWASM.WXTCPSocket.BindWifi(WeChatWASM.TCPSocketBindWifiOption)">

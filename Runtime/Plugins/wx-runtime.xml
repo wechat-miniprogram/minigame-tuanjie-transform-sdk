@@ -8969,6 +8969,11 @@
             </summary>
             <returns></returns>
         </member>
+        <member name="M:WeChatWASM.WXSDKManagerHandler.EnsureInstanceId``1(System.String,System.Collections.Generic.Dictionary{System.String,``0},System.String)">
+            <summary>
+            编辑器环境或创建失败时拿不到实例 id，用本地 id 占位，避免重复的空 key 让 Dictionary.Add 抛异常
+            </summary>
+        </member>
         <member name="M:WeChatWASM.WXSDKManagerHandler.GetLaunchOperaHandler">
             <summary>
             获取启动剧情C#侧交互句柄

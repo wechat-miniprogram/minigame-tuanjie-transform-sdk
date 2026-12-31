@@ -23,7 +23,7 @@
 | API / 文件 | 业务方 Unity 工程中的路径 | 说明 |
 |---|---|---|
 | `WX`（AHP 相关静态门面：UnityWebRequest / WebSocket 创建入口） | `Assets/WX-WASM-SDK-V2/Runtime/WXAhp.cs` | **业务侧唯一入口**，通过 `WX.CreateUnityWebRequest(...)` / `WX.CreateWebSocket(...)` 创建实例；非 AHP 环境自动返回 null 并输出一次警告 |
-| `BizLogForwarder`（C# `Debug.Log` → JS vConsole 转发） | `Assets/WX-WASM-SDK-V2/Runtime/BizLogForwarder.cs` | 可选：真机调试时打开可把 C# 日志转发到微信开发者工具 vConsole |
+| `BizLogForwarder`（C# `Debug.Log` → JS vConsole 转发） | `Assets/WX-WASM-SDK-V3/Runtime/BizLogForwarder.cs` | 可选：真机调试时打开可把 C# 日志转发到微信开发者工具 vConsole |
 | `BizBridge`（C# ↔ JS 底层协议实现） | 暂未开放，后续按需要提供自定义接口 | — |
 
 >`WxUnityWebRequest` / `WxWebSocket` / `DownloadHandlerWxAhpAssetBundle` 是转换插件内部实现类型，由 `WX.CreateXxx` 工厂方法返回，业务代码里用 `var` 接住即可。
